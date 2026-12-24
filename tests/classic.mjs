@@ -4,6 +4,23 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 const load = path => server.ssrLoadModule('/src/' + path + '.ts');
 try {
+  const { BattleClock, dashOffset } = await load('engine/battleClock');
+  for (const hz of [30, 60, 90, 120, 144]) {
+    for (const speed of [1, 2, 4]) {
+      const clock = new BattleClock();
+      let ticks = 0;
+      for (let i = 0; i < hz * 3; i++) {
+        const frames = clock.advance(1000 / hz, speed, false);
+        for (let f = 0; f < frames; f++) if (clock.step()) ticks++;
+      }
+      assert.equal(clock.frame, 180 * speed);
+      assert.equal(ticks, Math.floor(3000 * speed / 310));
+      assert.equal(clock.advance(1000, speed, true), 0);
+      assert.equal(clock.advance(1000, speed, true, true), 1);
+    }
+  }
+  assert.equal(dashOffset(7), 330);
+  assert.equal(dashOffset(18), 0);
   const { createInitialGameState, migrateClassicSave, saveGameToLocal, loadGameFromLocal } = await load('engine/saveSystem');
   const { openArenaJar } = await load('engine/arenaJar');
   const { canUseMaterials, getSynthesisPreview, consumeSynthesisMaterials, computePlayerStats } = await load('engine/statsAndSynth');

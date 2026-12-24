@@ -1,0 +1,33 @@
+// Simulation frames and combat ticks share one clock, independent of display Hz.
+export const FRAME_MS = 1000 / 60;
+export const TICK_MS = 310;
+
+export class BattleClock {
+  frame = 0;
+  private remainder = 0;
+
+  advance(deltaMs: number, speed: number, paused: boolean, singleStep = false) {
+    if (paused) return singleStep ? 1 : 0;
+    // A background tab should not fast-forward an entire fight on return.
+    this.remainder += Math.max(0, Math.min(deltaMs, 100)) * speed;
+    const frames = Math.floor(this.remainder / FRAME_MS + 1e-8);
+    this.remainder -= frames * FRAME_MS;
+    return frames;
+  }
+
+  step() {
+    const previous = Math.floor(this.frame * FRAME_MS / TICK_MS);
+    this.frame++;
+    return Math.floor(this.frame * FRAME_MS / TICK_MS) !== previous;
+  }
+}
+
+// Anticipate, close the gap, hold through contact, then recover.
+export function dashOffset(age: number) {
+  if (age < 0 || age >= 18) return 0;
+  if (age < 3) return -12 * age / 3;
+  if (age < 7) return -12 + 342 * ((age - 3) / 4) ** 2;
+  if (age < 10) return 330;
+  const t = (age - 10) / 8;
+  return 330 * (1 - t * t * (3 - 2 * t));
+}

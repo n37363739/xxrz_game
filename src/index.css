@@ -1778,3 +1778,18 @@ body {
   .subtab-bar,.filter-row { flex-wrap: wrap; }
   .crucible-slot { padding: 6px 2px; font-size: 12px; overflow-wrap: anywhere; }
 }
+
+.frame-control {
+  position: absolute;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 10px;
+  color: #ffe5ad;
+  background: #201617ed;
+  border: 1px solid #ac7945;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.speed-btn-group { flex-wrap: wrap; justify-content: center; }

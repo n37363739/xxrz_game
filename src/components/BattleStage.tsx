@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { drawImpact } from './impact';
+import { BattleClock, dashOffset } from '../engine/battleClock';
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import angelCityBg from '../assets/backgrounds/angel_city.jpg';
 import forestArenaBg from '../assets/backgrounds/forest_arena.jpg';
 import moonPalaceBg from '../assets/backgrounds/moon_palace.jpg';
@@ -16,7 +18,7 @@ interface FloatingPopup {
   id: number;
   x: number;
   y: number;
-  vy: number;
+  delay: number;
   text: string;
   color: string;
   alpha: number;
@@ -29,7 +31,9 @@ interface ActiveVfx {
   fromX: number;
   toX: number;
   y: number;
-  progress: number; // 0 -> 1
+  age: number;
+  critical: boolean;
+  blocked: boolean;
 }
 
 interface BattleStageProps {
@@ -68,7 +72,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   onComplete,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sessionRef = useRef<LiveBattleSession>(
+  const [session] = useState(() =>
     new LiveBattleSession(
       leftTeam.map((f) => ({ ...f, cooldowns: {}, status: { ...f.status } })),
       rightTeam.map((f) => ({ ...f, cooldowns: {}, status: { ...f.status } }))
@@ -76,11 +80,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   );
 
   const [speed, setSpeed] = useState<1 | 2 | 4>(initialSpeed);
+  const [paused, setPaused] = useState(false);
+  const [frameNumber, setFrameNumber] = useState(0);
+  const steps = useRef(0);
   const [logs, setLogs] = useState<string[]>([`⚔️ 【${title}】战斗正式打响！`]);
   const [banner, setBanner] = useState<{ side: 'left' | 'right'; text: string } | null>(null);
   const [hudSnap, setHudSnap] = useState(() => ({
-    left: sessionRef.current.left,
-    right: sessionRef.current.right,
+    left: session.left,
+    right: session.right,
     leftIdx: 0,
     rightIdx: 0,
     finished: false,
@@ -89,8 +96,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   // Mutable animation state for 60fps canvas loop
   const animStateRef = useRef({
-    leftOffsetX: 0,
-    rightOffsetX: 0,
+    clock: new BattleClock(),
+    leftDash: 18,
+    rightDash: 18,
+    bannerFrames: 0,
     leftHitTimer: 0,
     rightHitTimer: 0,
     leftSubLogTimer: 0,
@@ -107,7 +116,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   };
 
   const handleSkip = () => {
-    const sess = sessionRef.current;
+    const sess = session;
+    setPaused(false);
+    animStateRef.current.popups = [];
+    animStateRef.current.vfxs = [];
     const winner = sess.runToCompletion();
     const allLogs = [`⚔️ 【${title}】战斗快进结算：`, ...sess.events.map((e) => e.logText)];
     setLogs(allLogs.slice(-60));
@@ -125,101 +137,120 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     }
   };
 
-  // Combat ATB Step Timer
-  useEffect(() => {
-    const intervalMs = Math.round(310 / speed);
-    const timer = window.setInterval(() => {
-      const sess = sessionRef.current;
-      if (sess.finished) {
-        if (!animStateRef.current.completedSent && sess.winner) {
-          animStateRef.current.completedSent = true;
-          onComplete(
-            sess.winner,
-            [`⚔️ 【${title}】`, ...sess.events.map((e) => e.logText)]
-          );
-        }
-        return;
-      }
+  const advanceBattle = useEffectEvent(() => {
+    const sess = session;
+    const newEvents: BattleEvent[] = sess.stepTick();
+    const anim = animStateRef.current;
 
-      const newEvents: BattleEvent[] = sess.stepTick();
-      const anim = animStateRef.current;
+    newEvents.forEach((ev) => {
+      const targetX = ev.targetSide === 'left' ? 215 : 645;
+      const fromX = ev.actorSide === 'left' ? 215 : 645;
 
-      newEvents.forEach((ev) => {
-        const targetX = ev.targetSide === 'left' ? 215 : 645;
-        const fromX = ev.actorSide === 'left' ? 215 : 645;
-
-        if (ev.type === 'skill_banner' && ev.skillName) {
-          setBanner({
-            side: ev.actorSide,
-            text: `${ev.actorSide === 'left' ? sess.left.name : sess.right.name} · ${ev.skillName}！`,
-          });
-          if (ev.vfx === 'log_sub') {
-            if (ev.actorSide === 'left') anim.leftSubLogTimer = 28;
-            else anim.rightSubLogTimer = 28;
-          }
-        }
-
-        if (ev.type === 'damage') {
-          if (ev.actorSide === 'left') anim.leftOffsetX = 95;
-          else anim.rightOffsetX = -95;
-
-          if (ev.targetSide === 'left') anim.leftHitTimer = 14;
-          else anim.rightHitTimer = 14;
-        }
-
-        if (ev.vfx) {
-          anim.vfxs.push({
-            id: anim.nextId++,
-            type: ev.vfx,
-            fromX,
-            toX: targetX,
-            y: 235,
-            progress: 0,
-          });
-        }
-
-        anim.popups.push({
-          id: anim.nextId++,
-          x: targetX + (Math.random() - 0.5) * 44,
-          y: 175 - (anim.popups.length % 3) * 20,
-          vy: -1.15,
-          text: ev.floatingText,
-          color: ev.floatingColor,
-          alpha: 1,
-          scale: ev.isCrit ? 1.28 : 1.0,
+      if (ev.type === 'skill_banner' && ev.skillName) {
+        anim.bannerFrames = 52;
+        setBanner({
+          side: ev.actorSide,
+          text: `${ev.actorSide === 'left' ? sess.left.name : sess.right.name} · ${ev.skillName}！`,
         });
-      });
-
-      if (newEvents.length > 0) {
-        setLogs((prev) => [...prev, ...newEvents.map((e) => e.logText)].slice(-55));
+        if (ev.vfx === 'log_sub') {
+          if (ev.actorSide === 'left') anim.leftSubLogTimer = 28;
+          else anim.rightSubLogTimer = 28;
+        }
       }
 
-      setHudSnap({
-        left: { ...sess.left, status: { ...sess.left.status } },
-        right: { ...sess.right, status: { ...sess.right.status } },
-        leftIdx: sess.leftIdx,
-        rightIdx: sess.rightIdx,
-        finished: sess.finished,
-        winner: sess.winner,
+      const hit = ev.type === 'damage';
+      const melee = hit && (ev.vfx === 'slash' || ev.vfx === 'taijutsu');
+      const delay = melee ? 7 : hit && (ev.vfx === 'fire' || ev.vfx === 'wind') ? 13 : 0;
+      if (melee && ev.actorSide !== ev.targetSide) {
+        if (ev.actorSide === 'left') anim.leftDash = 0;
+        else anim.rightDash = 0;
+      }
+      if (hit) {
+        if (ev.targetSide === 'left') anim.leftHitTimer = 12 + delay;
+        else anim.rightHitTimer = 12 + delay;
+      }
+
+      if (ev.vfx) {
+        anim.vfxs.push({
+          id: anim.nextId++,
+          type: ev.vfx,
+          fromX,
+          toX: targetX,
+          y: 235,
+          critical: !!ev.isCrit,
+          blocked: !!ev.isBlocked,
+          age: melee ? -delay : 0,
+        });
+      }
+
+      anim.popups.push({
+        id: anim.nextId++,
+        x: targetX + ((anim.nextId % 3) - 1) * 22,
+        y: 175 - (anim.popups.length % 3) * 20,
+        delay,
+        text: ev.floatingText,
+        color: ev.floatingColor,
+        alpha: 1,
+        scale: ev.isCrit ? 1.28 : 1.0,
       });
-    }, intervalMs);
+    });
 
-    return () => window.clearInterval(timer);
-  }, [speed, title, onComplete]);
+    if (newEvents.length > 0) {
+      setLogs((prev) => [...prev, ...newEvents.map((e) => e.logText)].slice(-55));
+    }
 
-  // 60FPS Canvas Render Loop
+    if (sess.finished && sess.winner && !anim.completedSent) {
+      anim.completedSent = true;
+      onComplete(sess.winner, sess.events.map(e => e.logText));
+    }
+    setHudSnap({
+      left: { ...sess.left, status: { ...sess.left.status } },
+      right: { ...sess.right, status: { ...sess.right.status } },
+      leftIdx: sess.leftIdx,
+      rightIdx: sess.rightIdx,
+      finished: sess.finished,
+      winner: sess.winner,
+    });
+  });
+
+  const simulate = useEffectEvent((dt: number) => {
+    const a = animStateRef.current;
+    const frames = a.clock.advance(dt, speed, paused, steps.current > 0);
+    if (paused && frames) steps.current--;
+    for (let i = 0; i < frames; i++) {
+      a.leftDash++;
+      a.rightDash++;
+      a.leftHitTimer--;
+      a.rightHitTimer--;
+      a.leftSubLogTimer--;
+      a.rightSubLogTimer--;
+      if (a.bannerFrames > 0 && --a.bannerFrames === 0) setBanner(null);
+      a.vfxs.forEach(effect => { effect.age++; });
+      a.popups.forEach(popup => {
+        if (popup.delay > 0) popup.delay--;
+        else {
+          popup.y -= 1.15;
+          popup.alpha -= 0.016;
+        }
+      });
+      if (a.clock.step() && !session.finished) advanceBattle();
+    }
+    if (paused) setFrameNumber(a.clock.frame);
+  });
+
   useEffect(() => {
     let rafId = 0;
-    const startTime = performance.now();
-
+    let previous = performance.now();
     const render = (now: number) => {
+      simulate(now - previous);
+      previous = now;
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
         const w = canvas.width;
         const h = canvas.height;
-        const elapsed = (now - startTime) / 1000;
-        const sess = sessionRef.current;
+        const elapsed = animStateRef.current.clock.frame / 60;
+        const sess = session;
         const anim = animStateRef.current;
 
         ctx.clearRect(0, 0, w, h);
@@ -248,22 +279,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           ctx.fill();
         }
 
-        // Decay dash & hit timers
-        anim.leftOffsetX *= 0.82;
-        anim.rightOffsetX *= 0.82;
-        if (anim.leftHitTimer > 0) anim.leftHitTimer--;
-        if (anim.rightHitTimer > 0) anim.rightHitTimer--;
-        if (anim.leftSubLogTimer > 0) anim.leftSubLogTimer--;
-        if (anim.rightSubLogTimer > 0) anim.rightSubLogTimer--;
-
-        const leftX = 215 + anim.leftOffsetX;
-        const rightX = 645 + anim.rightOffsetX;
+        const leftX = 215 + dashOffset(anim.leftDash);
+        const rightX = 645 - dashOffset(anim.rightDash);
         const floorY = 248;
 
         // 2. Draw Left & Right Chibi Fighters + Pets
         drawChibiFighterCanvas(ctx, leftX, floorY, sess.left.outfitId, true, elapsed, {
-          isAttacking: anim.leftOffsetX > 18,
-          isHit: anim.leftHitTimer > 0,
+          isAttacking: anim.leftDash < 12,
+          isHit: anim.leftHitTimer > 0 && anim.leftHitTimer <= 12,
           isFrozen: sess.left.status.frozenTurns > 0,
           isSubLog: anim.leftSubLogTimer > 0,
           petEmoji: sess.left.petId ? PET_MAP[sess.left.petId]?.emoji : undefined,
@@ -271,8 +294,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         });
 
         drawChibiFighterCanvas(ctx, rightX, floorY, sess.right.outfitId, false, elapsed, {
-          isAttacking: anim.rightOffsetX < -18,
-          isHit: anim.rightHitTimer > 0,
+          isAttacking: anim.rightDash < 12,
+          isHit: anim.rightHitTimer > 0 && anim.rightHitTimer <= 12,
           isFrozen: sess.right.status.frozenTurns > 0,
           isSubLog: anim.rightSubLogTimer > 0,
           petEmoji: sess.right.petId ? PET_MAP[sess.right.petId]?.emoji : undefined,
@@ -280,15 +303,30 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         });
 
         // 3. Draw Active Jutsu VFX
-        anim.vfxs = anim.vfxs.filter((vfx) => vfx.progress < 1);
+        anim.vfxs = anim.vfxs.filter((vfx) => vfx.age < 18);
         anim.vfxs.forEach((vfx) => {
-          vfx.progress += 0.055 * Math.sqrt(speed);
-          const p = Math.min(1, vfx.progress);
-          const cx = vfx.fromX + (vfx.toX - vfx.fromX) * p;
-          const cy = vfx.y;
+          if (vfx.age < 0) return;
+          const p = vfx.age / 18;
+          const cx = vfx.fromX + (vfx.toX - vfx.fromX) * Math.min(1, vfx.age / 13);
+          const cy = vfx.y - 26;
 
           ctx.save();
-          if (vfx.type === 'fire') {
+          ctx.globalAlpha = Math.min(1, (1 - p) * 4);
+          const direction = vfx.toX >= vfx.fromX ? 1 : -1;
+          if (vfx.type === 'slash' || vfx.type === 'taijutsu') {
+            const tint = vfx.blocked ? '#74dfff' : vfx.critical ? '#ff992e' : '#ffe5ad';
+            drawImpact(ctx, vfx.toX, cy, direction, p, tint, vfx.critical);
+          } else if (vfx.type === 'fire') {
+            ctx.globalCompositeOperation = 'lighter';
+            for (let i = 1; i <= 14; i++) {
+              const trail = Math.min(Math.abs(cx - vfx.fromX), i * 8);
+              ctx.fillStyle = i % 2 ? '#ff480066' : '#ffae3266';
+              ctx.beginPath();
+              ctx.arc(cx - direction * trail, cy + Math.sin(i * 2 + p * 15) * i,
+                17 - i, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (vfx.age >= 13) drawImpact(ctx, cx, cy, direction, (vfx.age - 13) / 5, '#ff6228', true);
             const rad = 18 + Math.sin(p * Math.PI) * 26;
             const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
             g.addColorStop(0, '#fff59d');
@@ -299,8 +337,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.arc(cx, cy, rad, 0, Math.PI * 2);
             ctx.fill();
           } else if (vfx.type === 'thunder') {
-            ctx.strokeStyle = '#80d8ff';
-            ctx.lineWidth = 4;
+            ctx.shadowColor = '#429fff';
+            ctx.shadowBlur = 14;
+            ctx.strokeStyle = '#d2f5ff';
+            ctx.lineWidth = 5 * (1 - p);
             ctx.beginPath();
             ctx.moveTo(vfx.toX - 18, cy - 130);
             ctx.lineTo(vfx.toX + 14, cy - 75);
@@ -311,8 +351,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.strokeStyle = 'rgba(77, 208, 225, 0.85)';
             ctx.lineWidth = 4;
             ctx.beginPath();
-            ctx.arc(cx, cy, 24 + p * 18, 0, Math.PI * 3.2);
-            ctx.stroke();
+            for (let i = 0; i < 3; i++) {
+              const angle = direction * p * 10 + i * Math.PI * 2 / 3;
+              ctx.beginPath();
+              ctx.ellipse(cx, cy, 23 + p * 16, 31 + p * 24, angle, 0, 1.8);
+              ctx.stroke();
+            }
           } else if (vfx.type === 'water' || vfx.type === 'ice') {
             ctx.fillStyle = vfx.type === 'ice' ? 'rgba(128, 216, 255, 0.7)' : 'rgba(41, 182, 246, 0.65)';
             for (let k = -2; k <= 2; k++) {
@@ -347,8 +391,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         // 4. Floating Damage / Status Popups
         anim.popups = anim.popups.filter((pop) => pop.alpha > 0.04);
         anim.popups.forEach((pop) => {
-          pop.y += pop.vy;
-          pop.alpha -= 0.016;
+          if (pop.delay > 0) return;
           ctx.save();
           ctx.globalAlpha = Math.max(0, pop.alpha);
           ctx.font = `bold ${Math.round(18 * pop.scale)}px "Noto Sans SC", system-ui, sans-serif`;
@@ -366,7 +409,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
     rafId = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(rafId);
-  }, [bgType, speed]);
+  }, [bgType, session]);
 
   const renderStatusBadges = (f: BattleFighter) => {
     const pills: { label: string; color: string }[] = [];
@@ -456,6 +499,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               </button>
             ))}
             {!hudSnap.finished && (
+              <button className="speed-btn" id="battle-pause" type="button"
+                onClick={() => { steps.current = 0; setPaused(!paused); }}>
+                {paused ? '继续' : '暂停'}
+              </button>
+            )}
+            {!hudSnap.finished && (
               <button
                 id="btn-battle-skip"
                 type="button"
@@ -520,6 +569,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* Main 2D Side-Scrolling Canvas Stage */}
       <div className="canvas-arena-box">
         <canvas ref={canvasRef} width={860} height={320} className="battle-canvas" />
+        {paused && !hudSnap.finished && (
+          <div className="frame-control">
+            <span>第 {frameNumber} 帧</span>
+            <button type="button" className="speed-btn" id="battle-step"
+              onClick={() => { steps.current++; }}>下一帧</button>
+          </div>
+        )}
         {banner && !hudSnap.finished && (
           <div className={`jutsu-cutin-banner ${banner.side}`}>⚡ {banner.text}</div>
         )}

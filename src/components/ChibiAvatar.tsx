@@ -322,7 +322,7 @@ export function drawChibiFighterCanvas(
 
   ctx.save();
   const bob = Math.sin(animTime * 4.5) * 3;
-  const hitShake = options?.isHit ? (Math.random() - 0.5) * 10 : 0;
+  const hitShake = options?.isHit ? Math.sin(animTime * 91) * 5 : 0;
   ctx.translate(x + hitShake, y + bob);
 
   // Ground shadow

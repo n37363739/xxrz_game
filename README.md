@@ -9,6 +9,7 @@ npm ci
 npm run dev
 node tests/classic.mjs
 npm run build
+node scripts/offline.mjs   # 生成 dist/xxrz.html，使用内置素材
 npm run preview
 ```
 
@@ -39,3 +40,9 @@ npm run preview
 - [早期游戏实录](https://www.youtube.com/watch?v=-BJhG3T_ALU)
 - [初玩演示](https://www.youtube.com/watch?v=ywSvYcJr_yY)
 - [中文奥义回顾](https://www.bilibili.com/video/BV1z7411z7nQ/)
+
+## 战斗播放
+
+进入虚夜宫或野外战斗后可暂停、继续、逐帧查看或跳过。暂停时每次点击“下一帧”前进 1/60 秒，不受倍速影响。正常播放的动作、受击与伤害数字共用固定步长，游戏速度可切换 1×、2×、4×。暂停不回退已经发生的战斗事件。时间参数是本项目的动画设计。
+
+单文件导出针对内置图集，使用自定义立绘时请用常规网页构建。每次修改后先执行 npm run build，再执行 node scripts/offline.mjs。
