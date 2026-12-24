@@ -1,5 +1,5 @@
 import { drawImpact } from './impact';
-import { BattleClock, dashOffset } from '../engine/battleClock';
+import { BattleClock, contactFrames, dashOffset } from '../engine/battleClock';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import angelCityBg from '../assets/backgrounds/angel_city.jpg';
 import forestArenaBg from '../assets/backgrounds/forest_arena.jpg';
@@ -62,6 +62,18 @@ function getArenaBg(bgType: string): HTMLImageElement | null {
   return img;
 }
 
+function snapshot(session: LiveBattleSession) {
+  const copy = (f: BattleFighter) => ({ ...f, status: { ...f.status }, cooldowns: { ...f.cooldowns } });
+  return {
+    left: copy(session.left),
+    right: copy(session.right),
+    leftIdx: session.leftIdx,
+    rightIdx: session.rightIdx,
+    finished: session.finished,
+    winner: session.winner,
+  };
+}
+
 export const BattleStage: React.FC<BattleStageProps> = ({
   title,
   bgType,
@@ -85,14 +97,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const steps = useRef(0);
   const [logs, setLogs] = useState<string[]>([`⚔️ 【${title}】战斗正式打响！`]);
   const [banner, setBanner] = useState<{ side: 'left' | 'right'; text: string } | null>(null);
-  const [hudSnap, setHudSnap] = useState(() => ({
-    left: session.left,
-    right: session.right,
-    leftIdx: 0,
-    rightIdx: 0,
-    finished: false,
-    winner: null as 'left' | 'right' | null,
-  }));
+  const [hudSnap, setHudSnap] = useState(() => snapshot(session));
 
   // Mutable animation state for 60fps canvas loop
   const animStateRef = useRef({
@@ -107,6 +112,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     popups: [] as FloatingPopup[],
     vfxs: [] as ActiveVfx[],
     nextId: 1,
+    visible: hudSnap,
+    pending: [] as { due: number; events: BattleEvent[]; last: boolean }[],
     completedSent: false,
   });
 
@@ -118,31 +125,72 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const handleSkip = () => {
     const sess = session;
     setPaused(false);
+    animStateRef.current.pending = [];
     animStateRef.current.popups = [];
     animStateRef.current.vfxs = [];
     const winner = sess.runToCompletion();
     const allLogs = [`⚔️ 【${title}】战斗快进结算：`, ...sess.events.map((e) => e.logText)];
     setLogs(allLogs.slice(-60));
-    setHudSnap({
-      left: { ...sess.left },
-      right: { ...sess.right },
-      leftIdx: sess.leftIdx,
-      rightIdx: sess.rightIdx,
-      finished: true,
-      winner,
-    });
+    animStateRef.current.visible = snapshot(sess);
+    setHudSnap(animStateRef.current.visible);
     if (!animStateRef.current.completedSent) {
       animStateRef.current.completedSent = true;
       onComplete(winner, allLogs);
     }
   };
 
+  const showDueEvents = useEffectEvent(() => {
+    const anim = animStateRef.current;
+    const sess = session;
+    while (anim.pending.length && anim.pending[0].due <= anim.clock.frame) {
+      const { events, last } = anim.pending.shift()!;
+      if (events.length) {
+        setLogs(prev => [...prev, ...events.map(e => e.logText)].slice(-55));
+      }
+      if (last) {
+        anim.visible = snapshot(sess);
+        for (const event of events) {
+          if (event.type !== 'relay') continue;
+          if (event.targetSide === 'left') anim.leftHitTimer = 0;
+          else anim.rightHitTimer = 0;
+        }
+        if (sess.finished && sess.winner && !anim.completedSent) {
+          anim.completedSent = true;
+          onComplete(sess.winner, sess.events.map(e => e.logText));
+        }
+      } else {
+        // Intermediate HP belongs to the outgoing pair, even after a relay.
+        // A status event (e.g. thaw) can already contain the next hit's HP.
+        const ev = events.findLast(e => e.type === 'damage' || e.type === 'heal' || e.type === 'ko');
+        if (!ev) continue;
+        const old = anim.visible;
+        anim.visible = {
+          ...old,
+          left: { ...old.left, hp: ev.leftHp, chakra: ev.leftChakra },
+          right: { ...old.right, hp: ev.rightHp, chakra: ev.rightChakra },
+        };
+      }
+      setHudSnap(anim.visible);
+    }
+  });
+
   const advanceBattle = useEffectEvent(() => {
     const sess = session;
     const newEvents: BattleEvent[] = sess.stepTick();
     const anim = animStateRef.current;
 
-    newEvents.forEach((ev) => {
+    const delays = contactFrames(newEvents);
+    newEvents.forEach((ev, index) => {
+      const delay = delays[index];
+      const due = anim.clock.frame + delay;
+      const previous = anim.pending[anim.pending.length - 1];
+      const last = index === newEvents.length - 1;
+      if (previous?.due === due) {
+        previous.events.push(ev);
+        previous.last = last;
+      } else {
+        anim.pending.push({ due, events: [ev], last });
+      }
       const targetX = ev.targetSide === 'left' ? 215 : 645;
       const fromX = ev.actorSide === 'left' ? 215 : 645;
 
@@ -150,7 +198,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         anim.bannerFrames = 52;
         setBanner({
           side: ev.actorSide,
-          text: `${ev.actorSide === 'left' ? sess.left.name : sess.right.name} · ${ev.skillName}！`,
+          text: `${ev.actorSide === 'left' ? anim.visible.left.name : anim.visible.right.name} · ${ev.skillName}！`,
         });
         if (ev.vfx === 'log_sub') {
           if (ev.actorSide === 'left') anim.leftSubLogTimer = 28;
@@ -160,7 +208,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       const hit = ev.type === 'damage';
       const melee = hit && (ev.vfx === 'slash' || ev.vfx === 'taijutsu');
-      const delay = melee ? 7 : hit && (ev.vfx === 'fire' || ev.vfx === 'wind') ? 13 : 0;
       if (melee && ev.actorSide !== ev.targetSide) {
         if (ev.actorSide === 'left') anim.leftDash = 0;
         else anim.rightDash = 0;
@@ -195,22 +242,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       });
     });
 
-    if (newEvents.length > 0) {
-      setLogs((prev) => [...prev, ...newEvents.map((e) => e.logText)].slice(-55));
-    }
-
-    if (sess.finished && sess.winner && !anim.completedSent) {
-      anim.completedSent = true;
-      onComplete(sess.winner, sess.events.map(e => e.logText));
-    }
-    setHudSnap({
-      left: { ...sess.left, status: { ...sess.left.status } },
-      right: { ...sess.right, status: { ...sess.right.status } },
-      leftIdx: sess.leftIdx,
-      rightIdx: sess.rightIdx,
-      finished: sess.finished,
-      winner: sess.winner,
-    });
+    // Empty ticks still refresh the action gauges.
+    if (!newEvents.length) anim.pending.push({ due: anim.clock.frame, events: [], last: true });
   });
 
   const simulate = useEffectEvent((dt: number) => {
@@ -234,6 +267,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }
       });
       if (a.clock.step() && !session.finished) advanceBattle();
+      if (a.pending.length) showDueEvents();
     }
     if (paused) setFrameNumber(a.clock.frame);
   });
@@ -250,8 +284,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const w = canvas.width;
         const h = canvas.height;
         const elapsed = animStateRef.current.clock.frame / 60;
-        const sess = session;
         const anim = animStateRef.current;
+        const sess = anim.visible;
 
         ctx.clearRect(0, 0, w, h);
 

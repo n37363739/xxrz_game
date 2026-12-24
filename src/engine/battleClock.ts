@@ -31,3 +31,18 @@ export function dashOffset(age: number) {
   const t = (age - 10) / 8;
   return 330 * (1 - t * t * (3 - 2 * t));
 }
+
+// Preserve engine event order when one turn includes reactions or a relay.
+// All cues must finish before the next tick (at least 18 frames away).
+export function contactFrames(events: readonly { type: string; vfx?: string }[]) {
+  let frame = 0;
+  return events.map(({ type, vfx }) => {
+    if (type === 'damage') {
+      const travel = vfx === 'slash' || vfx === 'taijutsu' ? 7
+        : vfx === 'fire' || vfx === 'wind' ? 13 : 0;
+      frame = Math.max(frame, travel);
+    }
+    if (type === 'relay') frame = 17;
+    return frame;
+  });
+}

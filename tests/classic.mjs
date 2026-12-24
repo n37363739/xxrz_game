@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 const load = path => server.ssrLoadModule('/src/' + path + '.ts');
 try {
-  const { BattleClock, dashOffset } = await load('engine/battleClock');
+  const { BattleClock, contactFrames, dashOffset } = await load('engine/battleClock');
   for (const hz of [30, 60, 90, 120, 144]) {
     for (const speed of [1, 2, 4]) {
       const clock = new BattleClock();
@@ -21,6 +21,13 @@ try {
   }
   assert.equal(dashOffset(7), 330);
   assert.equal(dashOffset(18), 0);
+  const damage = vfx => ({ type: 'damage', vfx });
+  const ko = { type: 'ko' };
+  assert.deepEqual(contactFrames([damage('slash'), ko]), [7, 7]);
+  assert.deepEqual(contactFrames([{ type: 'skill_banner' }, damage('fire'), ko]), [0, 13, 13]);
+  assert.deepEqual(contactFrames([damage('taijutsu'), damage('wind'), ko, { type: 'relay' }]),
+    [7, 13, 13, 17]);
+  assert.deepEqual(contactFrames([damage('thunder'), { type: 'dodge' }]), [0, 0]);
   const { createInitialGameState, migrateClassicSave, saveGameToLocal, loadGameFromLocal } = await load('engine/saveSystem');
   const { openArenaJar } = await load('engine/arenaJar');
   const { canUseMaterials, getSynthesisPreview, consumeSynthesisMaterials, computePlayerStats } = await load('engine/statsAndSynth');
