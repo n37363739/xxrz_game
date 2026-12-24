@@ -1053,9 +1053,10 @@ export class LiveBattleSession {
 
         if (!res.hit) {
           this.pushEvent({
-            actorSide: defender.side,
+            actorSide: actor.side,
             targetSide: defender.side,
             type: 'dodge',
+            vfx,
             floatingText: '闪避 MISS!',
             floatingColor: '#80cbc4',
             logText: `💨 【${defender.name}】身形一晃，完美闪避了【${chosenActive.name}】！`,
@@ -1154,9 +1155,10 @@ export class LiveBattleSession {
       const res = rollAttackDamage(actor, defender, 1.0);
       if (!res.hit) {
         this.pushEvent({
-          actorSide: defender.side,
+          actorSide: actor.side,
           targetSide: defender.side,
           type: 'dodge',
+          vfx: 'slash',
           floatingText: '闪避 MISS!',
           floatingColor: '#80cbc4',
           logText: `💨 【${defender.name}】敏捷地闪开了【${actor.name}】的体术斩击！`,

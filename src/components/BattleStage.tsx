@@ -1,5 +1,5 @@
 import { drawImpact } from './impact';
-import { BattleClock, contactFrames, dashOffset } from '../engine/battleClock';
+import { BattleClock, contactFrames, dashOffset, dodgeOffset } from '../engine/battleClock';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import angelCityBg from '../assets/backgrounds/angel_city.jpg';
 import forestArenaBg from '../assets/backgrounds/forest_arena.jpg';
@@ -32,6 +32,7 @@ interface ActiveVfx {
   toX: number;
   y: number;
   age: number;
+  missed: boolean;
   critical: boolean;
   blocked: boolean;
 }
@@ -102,6 +103,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   // Mutable animation state for 60fps canvas loop
   const animStateRef = useRef({
     clock: new BattleClock(),
+    leftDodge: 9,
+    rightDodge: 9,
     leftDash: 18,
     rightDash: 18,
     bannerFrames: 0,
@@ -126,6 +129,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     const sess = session;
     setPaused(false);
     animStateRef.current.pending = [];
+    animStateRef.current.leftDodge = animStateRef.current.rightDodge = 9;
+    animStateRef.current.leftDash = animStateRef.current.rightDash = 18;
     animStateRef.current.popups = [];
     animStateRef.current.vfxs = [];
     const winner = sess.runToCompletion();
@@ -207,7 +212,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }
 
       const hit = ev.type === 'damage';
-      const melee = hit && (ev.vfx === 'slash' || ev.vfx === 'taijutsu');
+      const missed = ev.type === 'dodge';
+      if (missed) {
+        if (ev.targetSide === 'left') anim.leftDodge = -delay;
+        else anim.rightDodge = -delay;
+      }
+      const melee = (hit || missed) && (ev.vfx === 'slash' || ev.vfx === 'taijutsu');
       if (melee && ev.actorSide !== ev.targetSide) {
         if (ev.actorSide === 'left') anim.leftDash = 0;
         else anim.rightDash = 0;
@@ -217,13 +227,17 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         else anim.rightHitTimer = 12 + delay;
       }
 
-      if (ev.vfx) {
+      // A missed cast still has a banner, but only its dodge event owns the projectile.
+      const missedCast = ev.type === 'skill_banner' && newEvents[index + 1]?.type === 'dodge';
+      const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
+      if (ev.vfx && !missedCast && (!missed || projectile)) {
         anim.vfxs.push({
           id: anim.nextId++,
           type: ev.vfx,
           fromX,
           toX: targetX,
           y: 235,
+          missed,
           critical: !!ev.isCrit,
           blocked: !!ev.isBlocked,
           age: melee ? -delay : 0,
@@ -251,6 +265,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     const frames = a.clock.advance(dt, speed, paused, steps.current > 0);
     if (paused && frames) steps.current--;
     for (let i = 0; i < frames; i++) {
+      a.leftDodge++;
+      a.rightDodge++;
       a.leftDash++;
       a.rightDash++;
       a.leftHitTimer--;
@@ -313,8 +329,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           ctx.fill();
         }
 
-        const leftX = 215 + dashOffset(anim.leftDash);
-        const rightX = 645 - dashOffset(anim.rightDash);
+        const leftX = 215 + dashOffset(anim.leftDash) - dodgeOffset(anim.leftDodge);
+        const rightX = 645 - dashOffset(anim.rightDash) + dodgeOffset(anim.rightDodge);
         const floorY = 248;
 
         // 2. Draw Left & Right Chibi Fighters + Pets
@@ -342,7 +358,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           if (vfx.age < 0) return;
           const p = vfx.age / 18;
           const cx = vfx.fromX + (vfx.toX - vfx.fromX) * Math.min(1, vfx.age / 13);
-          const cy = vfx.y - 26;
+          const cy = vfx.y - 26 - (vfx.missed ? 115 * p * p : 0);
 
           ctx.save();
           ctx.globalAlpha = Math.min(1, (1 - p) * 4);
@@ -360,7 +376,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 17 - i, 0, Math.PI * 2);
               ctx.fill();
             }
-            if (vfx.age >= 13) drawImpact(ctx, cx, cy, direction, (vfx.age - 13) / 5, '#ff6228', true);
+            if (!vfx.missed && vfx.age >= 13) drawImpact(ctx, cx, cy, direction, (vfx.age - 13) / 5, '#ff6228', true);
             const rad = 18 + Math.sin(p * Math.PI) * 26;
             const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
             g.addColorStop(0, '#fff59d');

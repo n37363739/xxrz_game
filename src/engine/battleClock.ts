@@ -37,7 +37,7 @@ export function dashOffset(age: number) {
 export function contactFrames(events: readonly { type: string; vfx?: string }[]) {
   let frame = 0;
   return events.map(({ type, vfx }) => {
-    if (type === 'damage') {
+    if (type === 'damage' || type === 'dodge') {
       const travel = vfx === 'slash' || vfx === 'taijutsu' ? 7
         : vfx === 'fire' || vfx === 'wind' ? 13 : 0;
       frame = Math.max(frame, travel);
@@ -45,4 +45,11 @@ export function contactFrames(events: readonly { type: string; vfx?: string }[])
     if (type === 'relay') frame = 17;
     return frame;
   });
+}
+
+// Relative to contact. Duck out of reach, hold briefly, then ease back.
+export function dodgeOffset(age: number) {
+  if (age <= -5 || age >= 9) return 0;
+  const t = age < 0 ? (age + 5) / 5 : age <= 2 ? 1 : (9 - age) / 7;
+  return 66 * t * t * (3 - 2 * t);
 }

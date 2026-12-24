@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 const load = path => server.ssrLoadModule('/src/' + path + '.ts');
 try {
-  const { BattleClock, contactFrames, dashOffset } = await load('engine/battleClock');
+  const { BattleClock, contactFrames, dashOffset, dodgeOffset } = await load('engine/battleClock');
   for (const hz of [30, 60, 90, 120, 144]) {
     for (const speed of [1, 2, 4]) {
       const clock = new BattleClock();
@@ -34,6 +34,37 @@ try {
   const { generateEquipment, createOutfitItem, createConsumableItem } = await load('data/itemsAndPets');
   const { OUTFIT_MAP } = await load('data/outfits');
   const world = await load('data/worlds');
+  const { LiveBattleSession, buildEnemyFighter } = await load('engine/battleEngine');
+  assert.deepEqual([-5, 0, 2, 9].map(dodgeOffset), [0, 66, 66, 0]);
+  const random = Math.random;
+  try {
+    for (const side of ['left', 'right']) {
+      for (const [skill, vfx, delay] of [
+        [null, 'slash', 7], ['lotus', 'taijutsu', 7], ['fireball', 'fire', 13], ['rasengan', 'wind', 13],
+      ]) {
+        const fighter = team => ({
+          ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+          speed: team === side ? 8 : 1, hp: 100, maxHp: 100, chakra: 100, hit: 0, dodge: 0,
+          skills: team === side && skill ? [skill] : [], petId: null,
+        });
+        const battle = new LiveBattleSession([fighter('left')], [fighter('right')]);
+        battle.stepTick(); // opening effects
+        const rolls = skill ? [0, 0.999] : [0.999]; // cast, then miss
+        Math.random = () => rolls.shift() ?? 0.999;
+        const events = battle.stepTick();
+        const miss = events.at(-1);
+        assert.equal(miss.type, 'dodge');
+        assert.equal(miss.vfx, vfx);
+        assert.equal(miss.actorSide, side);
+        assert.notEqual(miss.targetSide, side);
+        assert.equal(contactFrames(events).at(-1), delay);
+        assert.deepEqual([battle.left.hp, battle.right.hp], [100, 100]);
+        assert.ok(!events.some(e => e.type === 'damage'));
+      }
+    }
+  } finally {
+    Math.random = random;
+  }
   const state = createInitialGameState();
   const old = { ...state, homestead: {}, zanpakuto: {}, activeBloodlineId: 'old',
     equippedOutfitUid: 'out', equippedPetUid: 'pet', collectedOutfitIds: ['bijuu_naruto'],
