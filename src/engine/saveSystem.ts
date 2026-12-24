@@ -1,4 +1,6 @@
+import { OUTFIT_MAP } from '../data/outfits';
 import {
+  PET_MAP,
   createConsumableItem,
   createGemItem,
   createOutfitItem,
@@ -10,7 +12,7 @@ import { WORLD_ZONES } from '../data/worlds';
 import type { EquipQuality, GameState, InventoryItem, SkillSchool } from '../types/game';
 import { expForNextLevel } from './statsAndSynth';
 
-const SAVE_KEY_PREFIX = 'xxrz_standalone_save_v1_slot_';
+const SAVE_KEY_PREFIX = 'xxrz_classic_save_v1_slot_';
 const ACTIVE_SLOT_KEY = 'xxrz_standalone_active_slot';
 
 export function createInitialGameState(
@@ -88,40 +90,6 @@ export function createInitialGameState(
     unlockedSkills: SKILLS.map((s) => s.id),
     schoolMasteryLevels: mastery,
     inventory,
-    activeBloodlineId: null,
-    unlockedBloodlines: [],
-    bloodlineLevels: {},
-    equippedBloodsouls: [],
-    zanpakuto: {
-      activeId: 'zangetsu',
-      unlockedIds: ['zangetsu'],
-      spiritLevel: 1,
-      refineStats: [
-        { id: 'z_af_1', stat: 'str', value: 24, locked: false },
-        { id: 'z_af_2', stat: 'agi', value: 22, locked: false },
-        { id: 'z_af_3', stat: 'crit', value: 48, locked: false },
-      ],
-      bankaiLevel: 2,
-      crystals: [
-        { slot: 1, stat: 'maxAtk', value: 32 },
-        { slot: 2, stat: 'str', value: 25 },
-      ],
-    },
-    homestead: {
-      level: 1,
-      treeMaturity: 100,
-      lastHarvestAt: Date.now() - 10 * 60 * 1000,
-      workers: [
-        {
-          id: 'w_init_1',
-          name: '逃课下忍·木叶丸',
-          outfitId: 'little_jun',
-          power: 350,
-          task: 'mine_stones',
-          assignedAt: Date.now(),
-        },
-      ],
-    },
     currentZoneId: 'angel_outskirts',
     afkStartedAt: null,
     lastSavedAt: Date.now(),
@@ -151,7 +119,7 @@ export function setActiveSlotIndex(slot: number) {
 }
 
 export function loadSlotSummary(slot: number): { exists: boolean; label: string } {
-  const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slot}`);
+  const raw = readSlot(slot);
   if (!raw) return { exists: false, label: `存档位 #${slot}（空档位）` };
   try {
     const data = JSON.parse(raw) as GameState;
@@ -171,7 +139,7 @@ export function saveGameToLocal(state: GameState) {
 }
 
 export function loadGameFromLocal(slot: number): GameState {
-  const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slot}`);
+  const raw = readSlot(slot);
   if (!raw) {
     const fresh = createInitialGameState(slot);
     saveGameToLocal(fresh);
@@ -180,7 +148,7 @@ export function loadGameFromLocal(slot: number): GameState {
   try {
     const parsed = JSON.parse(raw) as GameState;
     parsed.slotIndex = slot;
-    return parsed;
+    return migrateClassicSave(parsed);
   } catch {
     return createInitialGameState(slot);
   }
@@ -267,4 +235,32 @@ export function settleAfkRewards(
     stonesGained,
     itemsCount: newDrops.length,
   };
+}
+
+// New writes never overwrite a mixed-edition save.
+function readSlot(slot: number) {
+  return localStorage.getItem(`${SAVE_KEY_PREFIX}${slot}`) ??
+    localStorage.getItem(`xxrz_standalone_save_v1_slot_${slot}`);
+}
+
+export function migrateClassicSave(input: GameState): GameState {
+  const state = { ...input };
+  for (const key of ['activeBloodlineId', 'unlockedBloodlines', 'bloodlineLevels',
+    'equippedBloodsouls', 'zanpakuto', 'homestead']) {
+    Reflect.deleteProperty(state, key);
+  }
+  state.inventory = input.inventory.filter(item =>
+    item.kind === 'outfit' ? Object.hasOwn(OUTFIT_MAP, item.refId) :
+    item.kind === 'pet' ? Object.hasOwn(PET_MAP, item.refId) : true);
+  const outfits = state.inventory.filter(i => i.kind === 'outfit');
+  const equipped = outfits.find(i => i.uid === input.equippedOutfitUid) ??
+    outfits[0] ?? createOutfitItem('little_jun');
+  if (!outfits.length) state.inventory.push(equipped);
+  state.equippedOutfitUid = equipped.uid;
+  if (!state.inventory.some(i => i.kind === 'pet' && i.uid === input.equippedPetUid)) {
+    state.equippedPetUid = null;
+  }
+  state.collectedOutfitIds = [...new Set([...input.collectedOutfitIds, equipped.refId])]
+    .filter(id => Object.hasOwn(OUTFIT_MAP, id));
+  return state;
 }

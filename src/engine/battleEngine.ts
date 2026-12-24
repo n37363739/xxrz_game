@@ -58,7 +58,6 @@ export interface BattleFighter {
   cooldowns: Record<string, number>;
   schoolMastery: Partial<Record<SkillSchool, number>>;
   petId?: string;
-  zanpakutoId?: string;
   infiniteChakra?: boolean;
   atb: number; // 0 ~ 100
   status: FighterStatus;
@@ -159,7 +158,6 @@ export function buildPlayerFighter(state: GameState, stats: ComputedStats): Batt
     cooldowns: {},
     schoolMastery: { ...state.schoolMasteryLevels },
     petId: petItem?.refId,
-    zanpakutoId: state.zanpakuto.activeId,
     infiniteChakra: state.gm.enabled && state.gm.infiniteChakraInBattle,
     atb: 0,
     status: createEmptyStatus(),
@@ -269,7 +267,6 @@ function rollAttackDamage(
   if (defender.status.mistTurns > 0) hitPct -= 22;
   if (defender.status.paralyzeTurns > 0) hitPct += 25;
   if (defender.status.netTurns > 0) hitPct += 40;
-  if (defender.zanpakutoId === 'kyoka_suigetsu' && Math.random() < 0.14) hitPct -= 40;
 
   const clampedHit = Math.max(22, Math.min(100, hitPct));
   if (Math.random() * 100 > clampedHit) {
@@ -292,10 +289,6 @@ function rollAttackDamage(
   if (options?.isFiveElement && attacker.status.sunset && Math.random() < 0.35) {
     raw *= 2.0;
   }
-
-  // Outfit specialty damage bonus
-  const outfit = OUTFIT_MAP[attacker.outfitId];
-  if (outfit?.rarity === 'gold') raw *= 1.12;
 
   // Defence vs Defence Break
   if (!options?.ignoreDef) {
@@ -1178,23 +1171,6 @@ export class LiveBattleSession {
       }
     }
 
-    // 4. Zanpakuto Shikai/Bankai Passive Proc (Pockie Ninja 2 feature!)
-    if (attackLanded && !this.finished && actor.zanpakutoId && Math.random() < 0.22) {
-      const bonusDmg = Math.max(1, Math.round(actor.maxAtk * 0.45));
-      defender.hp -= bonusDmg;
-      this.pushEvent({
-        actorSide: actor.side,
-        targetSide: defender.side,
-        type: 'damage',
-        vfx: 'slash',
-        value: bonusDmg,
-        floatingText: `斩魄刀灵斩 -${bonusDmg}!`,
-        floatingColor: '#b39ddb',
-        logText: `🗡️ 【${actor.name}】的斩魄刀卍解共鸣，追加 ${bonusDmg} 点灵压真伤！`,
-      });
-      if (this.checkDeathAndRelay()) return;
-    }
-
     // 5. `after_attack` Follow-up Combo Skills (Earth Prison, Thunderfall, Gale Palm, Puppet, Death Mirage, Darkness)
     if (attackLanded && !this.finished) {
       const afterSkills = actor.skills
@@ -1289,7 +1265,7 @@ export class LiveBattleSession {
             logText: `${pet.emoji} 灵宠【${pet.name}】发动【${pet.aidSkillName}】，为主人恢复 ${h} 生命！`,
           });
         } else {
-          const mult = pet.rarity === 'gold' ? 1.75 : pet.rarity === 'orange' ? 1.3 : 0.9;
+          const mult = pet.rarity === 'orange' ? 1.3 : 0.9;
           const pDmg = Math.max(1, Math.round(actor.minAtk * mult));
           defender.hp -= pDmg;
           if (pet.aidEffect === 'chakra_burn' || pet.aidEffect === 'fire_breath') {

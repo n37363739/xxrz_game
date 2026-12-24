@@ -1,7 +1,7 @@
 # 原版美术资源热替换目录 (Custom Sprites Drop-in Directory)
 
 本游戏默认内置 Q 版二头身动漫 SVG / Canvas 动态角色与忍术粒子渲染器，无需外部图片即可完整游玩。
-如果你拥有《小小忍者1 / 2》原版拆包贴图，只需将透明背景 `.png` 角色图放入 `public/assets/custom/outfits/<角色ID>.png`，游戏会自动检测并在人物界面、竞技场及横版战斗舞台中优先加载！
+如果你拥有可使用的自定义贴图，只需将透明背景 `.png` 角色图放入 `public/assets/custom/outfits/<角色ID>.png`，游戏会自动检测并在人物界面、竞技场及横版战斗舞台中优先加载！
 
 ## 外套角色 ID 对照表 (`public/assets/custom/outfits/`)
 
@@ -24,7 +24,3 @@
 - `ulquiorra.png` — 乌尔奇奥拉
 - `grimmjow.png` — 葛力姆乔
 - `tsunade.png` — 千手纲手
-- `bijuu_naruto.png` — 九尾仙人·鸣人
-- `vasto_ichigo.png` — 完全虚化·牛头一护
-- `hogyoku_aizen.png` — 崩玉融合·蓝染
-- `six_paths_pain.png` — 六道佩恩·天道

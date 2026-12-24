@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap');
 
 :root {
   --wood-dark: #251a14;
@@ -1095,7 +1094,6 @@ input {
 }
 
 /* ================= PN2 SYSTEMS & ADVENTURE DUNGEONS ================= */
-.bloodline-grid,
 .valhalla-stages-list,
 .companions-list,
 .zones-list {
@@ -1104,7 +1102,6 @@ input {
   gap: 9px;
 }
 
-.bloodline-card,
 .valhalla-stage-card,
 .companion-card,
 .monster-card {
@@ -1114,134 +1111,9 @@ input {
   padding: 10px 12px;
 }
 
-.bloodline-card.active-bl,
 .companion-card.picked {
   background: #eef8f2;
   border-color: var(--jade);
-}
-
-.bl-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.bl-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
-
-.bl-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.bloodsoul-slots-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 9px;
-  margin-top: 10px;
-}
-
-.bloodsoul-orb-box {
-  background: var(--parchment-card);
-  border: 1.5px solid var(--parchment-line);
-  border-left-width: 4px;
-  border-radius: 8px;
-  padding: 9px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.82rem;
-}
-
-.zan-selector-list {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-  margin: 10px 0;
-}
-
-.zan-pill {
-  padding: 6px 11px;
-  border-radius: 7px;
-  border: 2px solid #999;
-  background: var(--parchment-card);
-  cursor: pointer;
-  font-size: 0.82rem;
-}
-
-.zan-pill.active {
-  background: #2b211a;
-  color: #ffe7b8;
-}
-
-.zan-showcase-card {
-  background: var(--parchment-card);
-  border: 1px solid var(--parchment-line);
-  border-left: 5px solid #2c3547;
-  border-radius: 9px;
-  padding: 12px;
-  margin-bottom: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.zan-quote {
-  font-style: italic;
-  color: #7c4218;
-  font-weight: 700;
-}
-
-.zan-stat-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.homestead-harvest-card {
-  background: var(--parchment-card);
-  border: 1.5px solid #c7ad82;
-  border-radius: 10px;
-  padding: 16px;
-  margin-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.harvest-metrics {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.big-metric {
-  display: block;
-  font-size: 1.35rem;
-  color: #9e3818;
-  margin-top: 4px;
-}
-
-.workers-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.worker-card {
-  background: var(--parchment-card);
-  border: 1px solid var(--parchment-line);
-  border-radius: 9px;
-  padding: 8px 10px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 .zone-select-btn {
@@ -1775,4 +1647,81 @@ input {
   border-radius: 8px;
   font-size: 0.79rem;
   overflow-x: auto;
+}
+
+.item-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  background: #131528 url('./assets/items.webp') no-repeat;
+  background-size: 400% 400%;
+  border-radius: 6px;
+  border: 2px solid #c99751;
+  box-shadow: 0 1px 2px #34160088, inset 0 0 4px #0009;
+  margin-right: 4px;
+}
+.item-icon.extras { background-image: url('./assets/extras.webp'); }
+.crucible-slot .item-icon { display: block; margin: 0 auto 5px; }
+.crucible-slot:first-child { border-color: #a74828; background-color: #ffedc4; }
+.arena-jar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 16px;
+  color: #ffe7ae;
+  background: linear-gradient(105deg,#57211e,#311c19);
+  border: 2px ridge #e3ac5a;
+  margin-bottom: 14px;
+}
+body {
+  background: radial-gradient(ellipse at top,#504539,transparent 68%),#181820;
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+}
+.top-hud-bar,.nav-dock,.town-panorama {
+  border: 3px ridge #ac7842;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px #221611,0 4px 14px #0006;
+}
+.nav-dock { padding: 4px; gap: 4px; }
+.nav-tab-btn,.town-hotspot {
+  font-family: 'STKaiti','KaiTi','Noto Serif CJK SC',serif;
+  font-size: 16px;
+  border-radius: 3px;
+  letter-spacing: .08em;
+  text-shadow: 0 2px 1px #1b0c06;
+  background: linear-gradient(#6a4730,#392419 52%,#4d3022);
+  border: 1px solid #a37a48;
+  box-shadow: inset 0 0 0 2px #321d14, inset 0 0 0 3px #ba8d4f77;
+}
+.nav-tab-btn.active,.town-hotspot:hover {
+  background: linear-gradient(#c64d2d,#8f241b 54%,#a6351b);
+  color:#fff0ba;
+  border-color:#ffcc77;
+}
+.town-panorama { height: clamp(460px,46vw,650px); }
+.town-hotspot {
+  min-width: 112px;
+  padding: 6px 12px;
+  border: 2px ridge #ffd17a;
+  color: #fff3c5;
+  box-shadow: 0 4px 6px #210d0580,inset 0 0 0 2px #371303;
+}
+.town-hotspot::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  border: 7px solid transparent;
+  border-top-color: #ffcf78;
+}
+.town-hotspot strong { font-size: 17px; }
+.town-hotspot span { font: 12px sans-serif; letter-spacing: 0; }
+@media(max-width: 760px) {
+  .town-hotspot { min-width: 0; padding: 6px; white-space: nowrap; }
+  .town-hotspot strong { font-size: 13px; }
+  .town-hotspot span { display: none; }
+  #hotspot-synthesis { top: 27% !important; }
+  #hotspot-forge { top: 50% !important; }
+  .nav-tab-btn { min-width: 86px; font-size: 14px; }
+  .top-hud-bar,.hud-currencies,.bag-item-row { flex-wrap: wrap; }
 }

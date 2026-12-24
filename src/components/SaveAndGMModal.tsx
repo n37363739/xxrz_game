@@ -40,7 +40,7 @@ export const SaveAndGMModal: React.FC<SaveAndGMModalProps> = ({
   const [tab, setTab] = useState<'save' | 'gm' | 'assets'>(initialTab);
   const [newName, setNewName] = useState(state.playerName);
   const [newVillage, setNewVillage] = useState<GameState['village']>(state.village);
-  const [selectedOutfitId, setSelectedOutfitId] = useState('bijuu_naruto');
+  const [selectedOutfitId, setSelectedOutfitId] = useState('minato');
   const [selectedOutfitPlus, setSelectedOutfitPlus] = useState(12);
   const [selectedPetId, setSelectedPetId] = useState('ice_dragon_pet');
   const [targetFloor, setTargetFloor] = useState(Math.max(10, state.lasNochesFloor));
@@ -206,7 +206,7 @@ export const SaveAndGMModal: React.FC<SaveAndGMModalProps> = ({
                 <div>
                   <h4>🛠️ 内置单机修改器总开关</h4>
                   <p className="muted-sub">
-                    关闭时享受原汁原味刷装合宠成长；开启后可随时发放任意神外套、100%合成测试全流派！
+                    关闭时享受原汁原味刷装合宠成长；开启后可随时发放任意外套、100%合成测试全流派！
                   </p>
                 </div>
                 <button
@@ -399,10 +399,7 @@ export const SaveAndGMModal: React.FC<SaveAndGMModalProps> = ({
   ├── hitsugaya.png       # 日番谷冬狮郎
   ├── ulquiorra.png       # 乌尔奇奥拉
   ├── grimmjow.png        # 葛力姆乔
-  ├── bijuu_naruto.png    # 九尾仙人·鸣人（小忍2金）
-  ├── vasto_ichigo.png    # 完全虚化·牛头一护（小忍2金）
-  ├── hogyoku_aizen.png   # 崩玉融合·蓝染（小忍2金）
-  └── six_paths_pain.png  # 六道佩恩·天道（小忍2金）`}</pre>
+  └── tsunade.png         # 纲手`}</pre>
             </div>
           </div>
         )}

@@ -1,3 +1,4 @@
+import { jarPrices, type JarCurrency } from "../engine/arenaJar";
 import React, { useState } from 'react';
 import {
   ARENA_RIVALS,
@@ -20,6 +21,7 @@ interface AdventureAndDungeonsProps {
   onStartLasNoches: (floor: number) => void;
   onSweepLasNoches: () => void;
   onStartValhalla: (stage: ValhallaStage, companionEnemies: EnemyTemplate[], hardMode: boolean) => void;
+  onOpenJar: (currency: JarCurrency) => void;
   onStartArena: (rank: number, enemy: EnemyTemplate, coupons: number, gold: number) => void;
   onStartWorldBoss: (bossId: string, enemy: EnemyTemplate, goldReward: number) => void;
 }
@@ -33,6 +35,7 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
   onStartLasNoches,
   onSweepLasNoches,
   onStartValhalla,
+  onOpenJar,
   onStartArena,
   onStartWorldBoss,
 }) => {
@@ -97,7 +100,7 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
           className={`subtab-btn ${mode === 'boss' ? 'active' : ''}`}
           onClick={() => setMode('boss')}
         >
-          🦊 尾兽 & 崩玉讨伐
+          🦊 尾兽与虚圈讨伐
         </button>
       </div>
 
@@ -326,6 +329,11 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
           <div className="codex-banner">
             🏆 忍界竞技场当前排名：<strong>第 #{state.arenaRank} 名</strong>（声望积分：{state.arenaPoints}） · 击败排名高于你的经典流派 AI 忍者即可晋升段位并赢取丰厚【礼券】与【金子】！
           </div>
+          <div className="arena-jar">
+            <strong>外套陶罐 · 随机一件灰色外套</strong>
+            <button className="action-btn" disabled={state.arenaPoints < jarPrices.arenaPoints} onClick={() => onOpenJar("arenaPoints")}>{jarPrices.arenaPoints} 积分开罐</button>
+            <button className="action-btn primary" disabled={state.gold < jarPrices.gold} onClick={() => onOpenJar("gold")}>{jarPrices.gold} 金子开罐</button>
+          </div>
           <div className="arena-grid">
             {ARENA_RIVALS.map((rv) => {
               const beaten = state.arenaRank <= rv.rank;
@@ -358,11 +366,11 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
         </div>
       )}
 
-      {/* 5. WORLD TAILED BEAST & HOGYOKU BOSSES */}
+      {/* 5. WORLD TAILED BEAST & WORLD BOSSES */}
       {mode === 'boss' && (
         <div className="arena-section">
           <div className="codex-banner">
-            🦊 尾兽与虚圈神话讨伐战：将原版限时抢伤害的世界BOSS改为单机随时无限次挑战，直接掉落金子、幸运宝石与顶级神外套！
+            🦊 尾兽与虚圈神话讨伐战：将原版限时抢伤害的世界BOSS改为单机随时无限次挑战，直接掉落金子、幸运宝石与首领外套！
           </div>
           <div className="boss-grid">
             {WORLD_BOSSES.map((wb) => (

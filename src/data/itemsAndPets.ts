@@ -1,5 +1,4 @@
 import type {
-  BloodlineDef,
   ConsumableDef,
   EquipAffix,
   EquipQuality,
@@ -10,7 +9,6 @@ import type {
   PetDef,
   StatKey,
   WeaponType,
-  ZanpakutoDef,
 } from '../types/game';
 
 export const STAT_LABELS: Record<StatKey, string> = {
@@ -164,21 +162,6 @@ export const PETS: PetDef[] = [
     auraValue: 56,
     color: '#2c2f3b',
     emoji: '🐈‍⬛',
-  },
-  {
-    id: 'kurama_cub',
-    name: '九尾灵狐·九喇嘛',
-    category: 'summon',
-    rarity: 'gold',
-    synthValue: 50,
-    aidSkillName: '迷你尾兽玉',
-    aidTriggerChance: 38,
-    aidDesc: '小忍2传说神宠！凝聚黑紫尾兽玉轰击 175% 毁灭伤害并震碎敌方 15% 查克拉！',
-    aidEffect: 'fire_breath',
-    auraStat: 'str',
-    auraValue: 95,
-    color: '#f27824',
-    emoji: '🦊',
   },
 ];
 
@@ -371,124 +354,6 @@ export const CONSUMABLE_MAP: Record<string, ConsumableDef> = Object.fromEntries(
   CONSUMABLES.map((c) => [c.id, c])
 );
 
-// ================= 小小忍者2：血继限界 (Bloodline Limits) =================
-export const BLOODLINES: BloodlineDef[] = [
-  {
-    id: 'sharingan',
-    name: '三勾玉写轮眼',
-    clan: '宇智波一族',
-    rarity: 'blue',
-    passiveDesc: '洞察敌方动作，暴击 +96，命中 +80，火系与幻术伤害提升 10%。',
-    bonuses: { crit: 96, hit: 80, agi: 35 },
-    specialSkillBoost: 'fire',
-    color: '#d63333',
-  },
-  {
-    id: 'byakugan',
-    name: '宗家白眼',
-    clan: '日向一族',
-    rarity: 'blue',
-    passiveDesc: '360度无死角透视经络，闪避 +96，破击 +80，体术抽蓝效果提升 12%。',
-    bonuses: { dodge: 96, pierce: 80, agi: 40 },
-    specialSkillBoost: 'taijutsu',
-    color: '#a8b8d8',
-  },
-  {
-    id: 'hyoton',
-    name: '魔镜冰晶·冰遁',
-    clan: '水无月一族',
-    rarity: 'orange',
-    passiveDesc: '操控极寒冰晶，敏捷 +65，速度加成 +12%，水系冰冻技能触发提升 8%。',
-    bonuses: { agi: 65, dodge: 110, speed: 12 },
-    specialSkillBoost: 'water',
-    color: '#3ec6e8',
-  },
-  {
-    id: 'mokuton',
-    name: '森罗万象·木遁',
-    clan: '千手初代血脉',
-    rarity: 'orange',
-    passiveDesc: '磅礴仙人体生命力，耐力 +85，防御 +140，医疗与土系减伤效果提升 12%。',
-    bonuses: { sta: 85, def: 140, block: 95 },
-    specialSkillBoost: 'earth',
-    color: '#3ba65c',
-  },
-  {
-    id: 'mangekyo',
-    name: '永恒万花筒写轮眼',
-    clan: '宇智波传说',
-    rarity: 'gold',
-    passiveDesc: '天照与须佐能乎之力，力量 +95，敏捷 +95，暴击 +175，破防 +140！',
-    bonuses: { str: 95, agi: 95, crit: 175, defBreak: 140 },
-    specialSkillBoost: 'illusion',
-    color: '#e0243d',
-  },
-  {
-    id: 'rinnegan',
-    name: '六道轮回眼',
-    clan: '六道仙人血统',
-    rarity: 'gold',
-    passiveDesc: '掌控生死与森罗万象，三维全属性 +90，韧性 +160，命中 +160，全系忍术触发 +6%！',
-    bonuses: { str: 90, agi: 90, sta: 90, const: 160, hit: 160 },
-    specialSkillBoost: 'seal',
-    color: '#9b6ee6',
-  },
-];
-
-// ================= 小小忍者2：斩魄刀 & 卍解 (Zanpakuto & Bankai) =================
-export const ZANPAKUTOS: ZanpakutoDef[] = [
-  {
-    id: 'zangetsu',
-    name: '斩月',
-    owner: '黑崎一护',
-    shikaiQuote: '斩断天际吧，斩月！',
-    bankaiName: '天锁斩月',
-    color: '#2c3547',
-    baseBonuses: { str: 45, agi: 40, maxAtk: 55, speed: 8 },
-    combatProcDesc: '攻击时有 22% 几率挥出黑色【月牙天冲】，额外造成 45% 无视防御斩击伤害。',
-  },
-  {
-    id: 'hyorinmaru',
-    name: '冰轮丸',
-    owner: '日番谷冬狮郎',
-    shikaiQuote: '端坐于霜天吧，冰轮丸！',
-    bankaiName: '大红莲冰轮丸',
-    color: '#34bed9',
-    baseBonuses: { agi: 55, sta: 45, hit: 95, dodge: 80 },
-    combatProcDesc: '攻击时有 20% 几率凝聚寒霜冰龙，降低敌方 18% 速度并削减行动条。',
-  },
-  {
-    id: 'senbonzakura',
-    name: '千本樱',
-    owner: '朽木白哉',
-    shikaiQuote: '散落吧，千本樱！',
-    bankaiName: '千本樱景严',
-    color: '#e8789a',
-    baseBonuses: { str: 48, agi: 48, crit: 110, pierce: 95 },
-    combatProcDesc: '亿万樱花刀刃攻防一体，攻击附带 35% 破格挡伤害且格挡率 +8%。',
-  },
-  {
-    id: 'shinso',
-    name: '神枪',
-    owner: '市丸银',
-    shikaiQuote: '射杀他，神枪！',
-    bankaiName: '神杀枪',
-    color: '#9db4cc',
-    baseBonuses: { agi: 65, crit: 120, hit: 120, defBreak: 95 },
-    combatProcDesc: '十三公里极速伸缩刺击，暴击时附加细胞崩解剧毒（6%最大生命真伤）。',
-  },
-  {
-    id: 'kyoka_suigetsu',
-    name: '镜花水月',
-    owner: '蓝染惣右介',
-    shikaiQuote: '碎裂吧，镜花水月！',
-    bankaiName: '完全催眠·崩玉神域',
-    color: '#4ea88e',
-    baseBonuses: { str: 60, agi: 60, sta: 60, dodge: 135, const: 135 },
-    combatProcDesc: '完全催眠扰乱五感，受击时有 18% 几率让对手产生幻觉挥空攻击！',
-  },
-];
-
 // ================= 随机装备打造生成器（还原 1S/2S/3S/4S 合成价值与词条） =================
 const SLOT_BASE_STATS: Record<EquipSlot, StatKey> = {
   weapon: 'maxAtk',
@@ -632,10 +497,6 @@ export function createOutfitItem(outfitId: string, plusLevel = 0): InventoryItem
     ulquiorra: { name: '乌尔奇奥拉', rarity: 'orange', synth: 42 },
     grimmjow: { name: '葛力姆乔', rarity: 'orange', synth: 42 },
     tsunade: { name: '千手纲手', rarity: 'orange', synth: 42 },
-    bijuu_naruto: { name: '九尾仙人·鸣人', rarity: 'gold', synth: 50 },
-    vasto_ichigo: { name: '完全虚化·牛头一护', rarity: 'gold', synth: 50 },
-    hogyoku_aizen: { name: '崩玉融合·蓝染', rarity: 'gold', synth: 50 },
-    six_paths_pain: { name: '六道佩恩·天道', rarity: 'gold', synth: 50 },
   };
   const info = metaMap[outfitId] ?? { name: outfitId, rarity: 'blue', synth: 35 };
   return {

@@ -66,7 +66,7 @@ export const SKILL_SCHOOL_INFO: Record<
   },
 };
 
-// 完整复刻《小小忍者1 & 2》十大系 40 个子技能（按 6 大原版发动时机精确归类）
+// 完整复刻《小小忍者一代》十大系 40 个子技能（按 6 大原版发动时机精确归类）
 export const SKILLS: SkillDef[] = [
   // ================= 1. 火系 (Fire) x4 =================
   {
@@ -638,7 +638,7 @@ export const BUILD_PRESETS: BuildPreset[] = [
     id: 'speed_clay',
     name: '瞬步粘土极速流',
     archetype: '速度爆发流 (Speedster)',
-    recommendedOutfitIds: ['minato', 'deidara', 'vasto_ichigo'],
+    recommendedOutfitIds: ['minato', 'deidara'],
     skills: ['quickstep', 'detonating_clay', 'chidori', 'thunderfall', 'mud_river', 'gale_palm'],
     desc: '高敏外套抢先手，瞬步连动 + 引爆粘土白嫖轰炸 + 千鸟落雷连环麻痹，不给对手出手的机会！',
   },
@@ -654,7 +654,7 @@ export const BUILD_PRESETS: BuildPreset[] = [
     id: 'tank_rebound',
     name: '血牛风沙反伤流',
     archetype: '反伤罐子流 (Rebounder)',
-    recommendedOutfitIds: ['gaara', 'six_paths_pain', 'tsunade'],
+    recommendedOutfitIds: ['gaara', 'tsunade'],
     skills: ['flying_thunder_god', 'static_field', 'windstorm_array', 'mud_wall', 'pre_healing', 'creation_rebirth'],
     desc: '我爱罗/佩恩高耐血牛，飞雷神+静电结界按百分比削血，风沙阵+土流壁让高攻暴击对手自己把自己弹死！',
   },
@@ -662,7 +662,7 @@ export const BUILD_PRESETS: BuildPreset[] = [
     id: 'chakra_eater',
     name: '白眼抽蓝奈落流',
     archetype: '抽蓝折磨流 (Chakra Eater)',
-    recommendedOutfitIds: ['neji', 'itachi', 'hogyoku_aizen'],
+    recommendedOutfitIds: ['neji', 'itachi'],
     skills: ['eight_trigrams', 'chakra_blade', 'earth_prison', 'death_mirage', 'mud_wall', 'pre_healing'],
     desc: '八卦掌+查克拉手术刀+土牢+奈落见术四重抽蓝，3回合把对手查克拉抽成0，连春哥创造再生都放不出来！',
   },
@@ -678,7 +678,7 @@ export const BUILD_PRESETS: BuildPreset[] = [
     id: 'fire_crit',
     name: '醉酒残阳烈火流',
     archetype: '火遁暴击流 (Fire Punisher)',
-    recommendedOutfitIds: ['sasuke_hebi', 'itachi', 'bijuu_naruto'],
+    recommendedOutfitIds: ['sasuke_hebi', 'itachi'],
     skills: ['liquor', 'sunset', 'bloodboil', 'fireball', 'balsam', 'rasengan'],
     desc: '开场泼酒+日落双倍火伤，热血提高触发率，豪火球无视敌方风沙反伤一发入魂！',
   },
@@ -686,7 +686,7 @@ export const BUILD_PRESETS: BuildPreset[] = [
     id: 'cursed_seal_lock',
     name: '天咒双封禁魔流',
     archetype: '竞技场反制流 (Anti-Meta)',
-    recommendedOutfitIds: ['ulquiorra', 'six_paths_pain', 'hogyoku_aizen'],
+    recommendedOutfitIds: ['ulquiorra'],
     skills: ['cursed_seal', 'five_elements_seal', 'reaper_death_seal', 'great_strength', 'eight_gates', 'creation_rebirth'],
     desc: '五行封印废掉对面替身/土流壁/反伤，尸鬼封尽沉默对面主动技，残血天之咒印+八门遁甲怪力一拳翻盘！',
   },

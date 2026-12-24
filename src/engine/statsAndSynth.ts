@@ -1,10 +1,8 @@
 import { OUTFITS, OUTFIT_MAP } from '../data/outfits';
 import {
-  BLOODLINES,
   GEM_MAP,
   PETS,
   PET_MAP,
-  ZANPAKUTOS,
   createConsumableItem,
   createGemItem,
   createOutfitItem,
@@ -120,38 +118,6 @@ export function computePlayerStats(state: GameState): ComputedStats {
       flat[petDef.auraStat] += Math.round(petDef.auraValue * petScale);
     }
   }
-
-  // Pockie Ninja 2: Bloodline Limit & Bloodsouls
-  if (state.activeBloodlineId) {
-    const bl = BLOODLINES.find((b) => b.id === state.activeBloodlineId);
-    const blLv = state.bloodlineLevels[state.activeBloodlineId] ?? 1;
-    if (bl) {
-      const scale = 1 + (blLv - 1) * 0.22;
-      (Object.entries(bl.bonuses) as [StatKey, number][]).forEach(([k, v]) => {
-        flat[k] += Math.round(v * scale);
-      });
-    }
-  }
-  state.equippedBloodsouls.forEach((bs) => {
-    flat[bs.stat] += bs.value;
-  });
-
-  // Pockie Ninja 2: Zanpakuto & Bankai Crystals
-  const zanDef = ZANPAKUTOS.find((z) => z.id === state.zanpakuto.activeId);
-  if (zanDef) {
-    const spiritMult = 1 + (state.zanpakuto.spiritLevel - 1) * 0.16;
-    (Object.entries(zanDef.baseBonuses) as [StatKey, number][]).forEach(([k, v]) => {
-      flat[k] += Math.round(v * spiritMult);
-    });
-  }
-  state.zanpakuto.refineStats.forEach((af) => {
-    flat[af.stat] += af.value;
-  });
-  state.zanpakuto.crystals.forEach((cr) => {
-    if (cr.slot <= state.zanpakuto.bankaiLevel) {
-      flat[cr.stat] += cr.value;
-    }
-  });
 
   // ================= Authentic Pockie Ninja BMV Multiplier Formulas =================
   // (Total Stat / Outfit BMV) = % multiplier & secondary stat conversion
@@ -297,21 +263,11 @@ export function getSynthesisPreview(
     };
   }
 
-  // 6. 宠物进阶 / 洗冰钻龙宝宝 / 进阶九尾灵狐
+  // 6. 宠物进阶 / 洗冰钻龙宝宝
   if (pets.length >= 1) {
     const mainPet = [...pets].sort((a, b) => b.synthValue - a.synthValue)[0];
     const others = items.filter((i) => i !== mainPet);
     const avgOtherVal = (others[0].synthValue + others[1].synthValue) / 2;
-
-    if (mainPet.synthValue >= 40 && (hasLuckyGem || others.every((o) => o.synthValue >= 39))) {
-      return {
-        recipeTitle: '神宠觉醒：九尾灵狐',
-        resultDesc: '冲击小忍2最高50价值神话灵宠【九尾灵狐·九喇嘛】！',
-        successRate: capRate(hasLuckyGem ? 78 : 55),
-        stoneCost: 3200,
-        execute: () => createPetItem('kurama_cub', mainPet.plusLevel ?? 0),
-      };
-    }
 
     if (
       (mainPet.synthValue === 40 && pets.length === 3) ||
@@ -345,7 +301,7 @@ export function getSynthesisPreview(
     };
   }
 
-  // 7. 外套升阶与洗外套公式（灰+2S+2S=蓝；蓝+3S+3S=橙；橙+橙/金+幸运=金色神外套；外套+1S+1S=同阶转换）
+  // 7. 外套升阶与洗外套公式（灰+2S+2S=蓝；蓝+3S+3S=橙）
   if (outfits.length >= 1) {
     const mainOut = [...outfits].sort((a, b) => b.synthValue - a.synthValue)[0];
     const others = items.filter((i) => i !== mainOut);
@@ -355,7 +311,7 @@ export function getSynthesisPreview(
       return {
         recipeTitle: '外套进阶：灰色 → 蓝色外套',
         resultDesc: '经典配方【灰外套 + 2S + 2S】随机合成一件蓝色中级外套！',
-        successRate: capRate(90),
+        successRate: capRate(70),
         stoneCost: 1200,
         execute: () => {
           const pool = OUTFITS.filter((o) => o.rarity === 'blue');
@@ -368,7 +324,7 @@ export function getSynthesisPreview(
       return {
         recipeTitle: '外套进阶：蓝色 → 橙色影级外套',
         resultDesc: '经典配方【蓝外套 + 3S + 3S】随机合成一件橙色高级外套！',
-        successRate: capRate(hasLuckyGem ? 95 : 80),
+        successRate: capRate(hasLuckyGem ? 95 : 70),
         stoneCost: 2800,
         execute: () => {
           const pool = OUTFITS.filter((o) => o.rarity === 'orange');
@@ -377,24 +333,11 @@ export function getSynthesisPreview(
       };
     }
 
-    if (mainOut.rarity === 'orange' && (hasLuckyGem || minOtherVal >= 42)) {
-      return {
-        recipeTitle: '神装觉醒：橙色 → 小忍2金色神外套',
-        resultDesc: '觉醒合成【九尾仙人·鸣人 / 牛头一护 / 崩玉蓝染 / 六道佩恩】之一！',
-        successRate: capRate(hasLuckyGem ? 78 : 55),
-        stoneCost: 6500,
-        execute: () => {
-          const pool = OUTFITS.filter((o) => o.rarity === 'gold');
-          return createOutfitItem(pool[Math.floor(Math.random() * pool.length)].id, Math.floor((mainOut.plusLevel ?? 0) / 2));
-        },
-      };
-    }
-
     // 外套 + 任意两件材料 = 同品质外套随机转换（洗角色，保留强化等级！）
     return {
       recipeTitle: '同阶外套转换（洗角色保留+等级）',
-      resultDesc: `随机转换为另一件【${mainOut.rarity === 'gold' ? '金色神级' : mainOut.rarity === 'orange' ? '橙色影级' : mainOut.rarity === 'blue' ? '蓝色中级' : '灰色初级'}】外套（保留 +${mainOut.plusLevel ?? 0}）`,
-      successRate: capRate(95),
+      resultDesc: `随机转换为另一件【${mainOut.rarity === 'orange' ? '橙色影级' : mainOut.rarity === 'blue' ? '蓝色中级' : '灰色初级'}】外套（保留 +${mainOut.plusLevel ?? 0}）`,
+      successRate: capRate(90),
       stoneCost: 1000,
       execute: () => {
         const pool = OUTFITS.filter((o) => o.rarity === mainOut.rarity && o.id !== mainOut.refId);
@@ -438,17 +381,34 @@ export function getSynthesisPreview(
     targetQuality = 'orange_3s';
     label = '3S传说橙装';
     rate = hasLuckyGem ? 92 : 62;
+    if (equips.length === 3 && equips.every(i => i.quality === "blue_2s")) rate = 40;
   } else if (avgVal >= 21) {
     targetQuality = 'blue_2s';
     label = '2S稀有蓝装';
     rate = items.some((i) => i.synthValue >= 30) ? 100 : 65;
+    if (equips.length === 3 && equips.every(i => i.quality === "blue_1s")) rate = 40;
   }
 
   return {
+
     recipeTitle: `装备熔炼合成 → ${label}`,
     resultDesc: `基于三件物品合成价值（均值 ${Math.round(avgVal)}），锻造当前等级【${label}】`,
     successRate: capRate(rate),
     stoneCost: Math.round(avgVal * 35),
     execute: (playerLevel: number) => generateEquipment(playerLevel, targetQuality),
   };
+}
+
+// The first slot is protected on failure, even if a catalyst is worth more.
+export function consumeSynthesisMaterials(
+  inventory: InventoryItem[], slots: [string, string, string], success: boolean,
+): InventoryItem[] {
+  const spent = new Map<string, number>();
+  for (const uid of slots.slice(success ? 0 : 1)) {
+    spent.set(uid, (spent.get(uid) ?? 0) + 1);
+  }
+  return inventory.flatMap(item => {
+    const count = item.count - (spent.get(item.uid) ?? 0);
+    return count > 0 ? [{ ...item, count }] : [];
+  });
 }

@@ -1,19 +1,16 @@
+import { openArenaJar } from "./engine/arenaJar";
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import angelCityBg from './assets/backgrounds/angel_city.jpg';
+import angelCityBg from './assets/backgrounds/town.webp';
 import { AdventureAndDungeons } from './components/AdventureAndDungeons';
 import { BattleStage } from './components/BattleStage';
 import { CharacterAndForgePanel } from './components/CharacterAndForgePanel';
 import { ChibiAvatar } from './components/ChibiAvatar';
-import { PN2SystemsPanel } from './components/PN2SystemsPanel';
 import { SaveAndGMModal } from './components/SaveAndGMModal';
 import { SkillsPanel } from './components/SkillsPanel';
 import { SynthesisHut } from './components/SynthesisHut';
 import {
-  BLOODLINES,
   CONSUMABLE_MAP,
   PETS,
-  STAT_LABELS,
-  ZANPAKUTOS,
   createConsumableItem,
   createGemItem,
   createOutfitItem,
@@ -36,14 +33,15 @@ import {
   rollZoneEquipQuality,
   saveGameToLocal,
   settleAfkRewards,
+  migrateClassicSave,
 } from './engine/saveSystem';
 import {
   computePlayerStats,
   expForNextLevel,
+  consumeSynthesisMaterials,
   getSynthesisPreview,
 } from './engine/statsAndSynth';
 import type {
-  BloodsoulItem,
   EnemyTemplate,
   EquipSlot,
   GameState,
@@ -53,7 +51,7 @@ import type {
   ValhallaStage,
 } from './types/game';
 
-type MainTab = 'town' | 'character' | 'skills' | 'synthesis' | 'pn2' | 'adventure';
+type MainTab = 'town' | 'character' | 'skills' | 'synthesis' | 'adventure';
 
 interface ActiveBattleContext {
   id: string;
@@ -91,7 +89,7 @@ export function App() {
     'world' | 'las_noches' | 'valhalla' | 'arena' | 'boss'
   >('world');
   const [toast, setToast] = useState<string>(
-    '欢迎来到《小小忍者·单机完全复刻版》！主城建筑可直接点击进入，所有进度实时保存在本地。'
+    '欢迎来到《小小忍者·一代单机版》！主城建筑可直接点击进入，所有进度实时保存在本地。'
   );
   const [battleCtx, setBattleCtx] = useState<ActiveBattleContext | null>(null);
   const [modalOpen, setModalOpen] = useState<'save' | 'gm' | 'assets' | null>(null);
@@ -402,11 +400,11 @@ export function App() {
   ) => {
     setState((prev) => {
       if (currency === 'stones' && prev.stones < price) {
-        setToast('⚠️ 石子不足！可通过野外刷怪、家园收菜或虚夜宫获取。');
+        setToast('⚠️ 石子不足！可通过野外刷怪、虚夜宫获取。');
         return prev;
       }
       if (currency === 'coupons' && prev.coupons < price) {
-        setToast('⚠️ 礼券不足！可通过竞技场、家园果实或《亲热天堂》获取。');
+        setToast('⚠️ 礼券不足！可通过竞技场、《亲热天堂》获取。');
         return prev;
       }
       const newItem =
@@ -438,23 +436,7 @@ export function App() {
 
     const rollOk = Math.random() * 100 <= preview.successRate;
 
-    // Deduct 1 count from each of the 3 uids (if失败, preserve highest synthValue main item!)
-    const sortedByValue = [...items].sort((a, b) => (b?.synthValue ?? 0) - (a?.synthValue ?? 0));
-    const preservedUidOnFail = sortedByValue[0]?.uid;
-
-    let nextInv = [...state.inventory];
-    slotUids.forEach((uid, idx) => {
-      if (!rollOk && idx === 0 && uid === preservedUidOnFail) return;
-      const pos = nextInv.findIndex((x) => x.uid === uid);
-      if (pos >= 0) {
-        if (nextInv[pos].count > 1) {
-          nextInv[pos] = { ...nextInv[pos], count: nextInv[pos].count - 1 };
-        } else {
-          nextInv.splice(pos, 1);
-        }
-      }
-    });
-
+    let nextInv = consumeSynthesisMaterials(state.inventory, slotUids, rollOk);
     if (!rollOk) {
       setState((prev) => ({
         ...prev,
@@ -670,7 +652,7 @@ export function App() {
           <div className="currency-pill" title="主货币：强化、合成、杂货铺购买">
             🪙 石子 <strong>{state.stones.toLocaleString()}</strong>
           </div>
-          <div className="currency-pill" title="竞技场、家园与亲热天堂产出">
+          <div className="currency-pill" title="竞技场与亲热天堂产出">
             🎟️ 礼券 <strong>{state.coupons.toLocaleString()}</strong>
           </div>
           <div className="currency-pill" title="世界BOSS、竞技场与虚夜宫领主掉落">
@@ -705,12 +687,11 @@ export function App() {
       <nav className="nav-dock" aria-label="主导航">
         {(
           [
-            ['town', '🏯 天使城主城'],
-            ['character', '🥷 角色·背包·铁匠铺'],
-            ['skills', '📜 十大系50忍术'],
-            ['synthesis', '⚗️ 三合一合成屋'],
-            ['pn2', '👁️ 血继·斩魄·家园'],
-            ['adventure', '🌙 野外·虚夜宫·英灵殿·竞技场'],
+            ['town', '天使城'],
+            ['character', '角色与背包'],
+            ['skills', '忍术馆'],
+            ['synthesis', '合成屋'],
+            ['adventure', '冒险与竞技场'],
           ] as [MainTab, string][]
         ).map(([key, label]) => (
           <button
@@ -836,7 +817,7 @@ export function App() {
             >
               <div className="town-vignette" />
               <div className="town-welcome-placard">
-                <strong>🏯 天使城（木叶中心街区）</strong> · 点击场景建筑直接进入对应功能屋
+                <strong>天使城</strong> · 点击建筑探索
               </div>
 
               {/* Synthesis Scroll Hut (Left) */}
@@ -844,11 +825,11 @@ export function App() {
                 id="hotspot-synthesis"
                 type="button"
                 className="town-hotspot"
-                style={{ left: '14%', top: '47%' }}
+                style={{ left: '12%', top: '36%' }}
                 onClick={() => setActiveTab('synthesis')}
               >
-                <strong>⚗️ 三合一合成屋</strong>
-                <span>外套/神宠/橙金装熔炼</span>
+                <strong>合成屋</strong>
+                <span>外套 · 宠物 · 装备</span>
               </button>
 
               {/* Ichiraku Ramen Stall (Center-Left) */}
@@ -856,7 +837,7 @@ export function App() {
                 id="hotspot-ramen"
                 type="button"
                 className="town-hotspot"
-                style={{ left: '36%', top: '57%' }}
+                style={{ left: '33%', top: '47%' }}
                 onClick={() => {
                   setState((prev) => ({
                     ...prev,
@@ -865,8 +846,8 @@ export function App() {
                   setToast('🍜 一乐大叔热情招待了一碗豚骨叉烧拉面！你的行动体力已免费补满至 100！');
                 }}
               >
-                <strong>🍜 一乐拉面馆</strong>
-                <span>免费吃面补满100体力</span>
+                <strong>一乐拉面馆</strong>
+                <span>补满体力</span>
               </button>
 
               {/* Blacksmith Forge (Center-Right) */}
@@ -874,26 +855,14 @@ export function App() {
                 id="hotspot-forge"
                 type="button"
                 className="town-hotspot"
-                style={{ left: '59%', top: '55%' }}
+                style={{ left: '64%', top: '43%' }}
                 onClick={() => {
                   setCharSubTab('forge');
                   setActiveTab('character');
                 }}
               >
-                <strong>⚒️ 铁匠锻造铺</strong>
-                <span>强化 · 锁词条洗炼 · 宝石</span>
-              </button>
-
-              {/* Cliff Monument -> Pockie Ninja 2 Shrine */}
-              <button
-                id="hotspot-pn2"
-                type="button"
-                className="town-hotspot"
-                style={{ left: '29%', top: '24%' }}
-                onClick={() => setActiveTab('pn2')}
-              >
-                <strong>👁️ 影岩·血继斩魄殿</strong>
-                <span>血继限界 · 卍解 · 家园收菜</span>
+                <strong>铁匠铺</strong>
+                <span>强化 · 洗炼 · 镶嵌</span>
               </button>
 
               {/* Right Dojo Mansion -> 50 Jutsu Academy */}
@@ -901,11 +870,11 @@ export function App() {
                 id="hotspot-skills"
                 type="button"
                 className="town-hotspot"
-                style={{ left: '84%', top: '38%' }}
+                style={{ left: '88%', top: '29%' }}
                 onClick={() => setActiveTab('skills')}
               >
-                <strong>📜 忍术修行馆</strong>
-                <span>十大系50技 · 7大流派预设</span>
+                <strong>忍术馆</strong>
+                <span>忍术 · 流派预设</span>
               </button>
 
               {/* Wooden Bridge Gate -> Las Noches, Valhalla & Arena */}
@@ -913,14 +882,14 @@ export function App() {
                 id="hotspot-adventure"
                 type="button"
                 className="town-hotspot"
-                style={{ left: '83%', top: '72%' }}
+                style={{ left: '88%', top: '66%' }}
                 onClick={() => {
                   setAdvInitialMode('las_noches');
                   setActiveTab('adventure');
                 }}
               >
-                <strong>🌙 出城 · 虚夜宫 & 竞技场</strong>
-                <span>170层爬塔 · 英灵殿 · 野外挂机</span>
+                <strong>出城</strong>
+                <span>野外 · 副本 · 竞技场</span>
               </button>
 
               {/* Live Player Avatar Standing in Angel City Square */}
@@ -1002,256 +971,6 @@ export function App() {
           {/* 4. 3-IN-1 SYNTHESIS HUT */}
           {activeTab === 'synthesis' && (
             <SynthesisHut state={state} onExecuteSynthesis={handleExecuteSynthesis} />
-          )}
-
-          {/* 5. POCKIE NINJA 2: BLOODLINE, ZANPAKUTO & HOMESTEAD */}
-          {activeTab === 'pn2' && (
-            <PN2SystemsPanel
-              state={state}
-              onAwakenOrSelectBloodline={(blId) => {
-                setState((prev) => {
-                  if (prev.unlockedBloodlines.includes(blId)) {
-                    setToast('👁️ 已切换运转血继限界！');
-                    return { ...prev, activeBloodlineId: blId };
-                  }
-                  const bl = BLOODLINES.find((b) => b.id === blId);
-                  const cost =
-                    bl?.rarity === 'gold' ? 9800 : bl?.rarity === 'orange' ? 4500 : 1600;
-                  if (prev.stones < cost) {
-                    setToast(`⚠️ 石子不足（觉醒需要 ${cost} 石子）！`);
-                    return prev;
-                  }
-                  setToast(`👁️ 成功觉醒血继限界【${bl?.name}】！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    activeBloodlineId: blId,
-                    unlockedBloodlines: [...prev.unlockedBloodlines, blId],
-                    bloodlineLevels: { ...prev.bloodlineLevels, [blId]: 1 },
-                  };
-                });
-              }}
-              onUpgradeBloodline={(blId) => {
-                setState((prev) => {
-                  const lv = prev.bloodlineLevels[blId] ?? 1;
-                  const cost = lv * 1400;
-                  if (prev.stones < cost) {
-                    setToast('⚠️ 石子不足！');
-                    return prev;
-                  }
-                  setToast(`👁️ 血继限界进阶至 Lv.${lv + 1}！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    bloodlineLevels: { ...prev.bloodlineLevels, [blId]: lv + 1 },
-                  };
-                });
-              }}
-              onDrawBloodsoul={() => {
-                setState((prev) => {
-                  if (prev.equippedBloodsouls.length >= 8) {
-                    setToast('⚠️ 八门血魂槽已满，可先分解低数值血魂珠再猎魂！');
-                    return prev;
-                  }
-                  if (prev.stones < 1200) {
-                    setToast('⚠️ 猎魂需要 1200 石子！');
-                    return prev;
-                  }
-                  const pool: StatKey[] = ['str', 'agi', 'sta', 'crit', 'dodge', 'hit', 'maxAtk'];
-                  const st = pool[Math.floor(Math.random() * pool.length)];
-                  const roll = Math.random();
-                  const rarity = roll > 0.85 ? 'gold' : roll > 0.45 ? 'orange' : 'blue';
-                  const mult = rarity === 'gold' ? 2.2 : rarity === 'orange' ? 1.5 : 1.0;
-                  const orb: BloodsoulItem = {
-                    uid: `bs_${Date.now()}`,
-                    name: `${rarity === 'gold' ? '神威' : rarity === 'orange' ? '真红' : '凝翠'}·${STAT_LABELS[st]}魂`,
-                    stat: st,
-                    level: 1,
-                    value: rollAffixValue(st, Math.max(15, prev.level), mult),
-                    rarity,
-                  };
-                  setToast(`🔮 凝聚出【${orb.name}】(${STAT_LABELS[st]} +${orb.value})！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 1200,
-                    equippedBloodsouls: [...prev.equippedBloodsouls, orb],
-                  };
-                });
-              }}
-              onRemoveBloodsoul={(uid) => {
-                setState((prev) => ({
-                  ...prev,
-                  stones: prev.stones + 350,
-                  equippedBloodsouls: prev.equippedBloodsouls.filter((b) => b.uid !== uid),
-                }));
-              }}
-              onSelectZanpakuto={(zanId) => {
-                setState((prev) => {
-                  if (prev.zanpakuto.unlockedIds.includes(zanId)) {
-                    return { ...prev, zanpakuto: { ...prev.zanpakuto, activeId: zanId } };
-                  }
-                  if (prev.stones < 3200) {
-                    setToast('⚠️ 解放新斩魄刀需要 3200 石子！');
-                    return prev;
-                  }
-                  const z = ZANPAKUTOS.find((x) => x.id === zanId);
-                  setToast(`🗡️ 始解解放！【${z?.name}】已认主！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 3200,
-                    zanpakuto: {
-                      ...prev.zanpakuto,
-                      activeId: zanId,
-                      unlockedIds: [...prev.zanpakuto.unlockedIds, zanId],
-                    },
-                  };
-                });
-              }}
-              onUpgradeZanSpirit={() => {
-                setState((prev) => {
-                  const cost = prev.zanpakuto.spiritLevel * 1500;
-                  if (prev.stones < cost) {
-                    setToast('⚠️ 石子不足！');
-                    return prev;
-                  }
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    zanpakuto: {
-                      ...prev.zanpakuto,
-                      spiritLevel: prev.zanpakuto.spiritLevel + 1,
-                    },
-                  };
-                });
-              }}
-              onToggleZanAffixLock={(affixId) => {
-                setState((prev) => ({
-                  ...prev,
-                  zanpakuto: {
-                    ...prev.zanpakuto,
-                    refineStats: prev.zanpakuto.refineStats.map((a) =>
-                      a.id === affixId ? { ...a, locked: !a.locked } : a
-                    ),
-                  },
-                }));
-              }}
-              onRefineZanpakuto={() => {
-                setState((prev) => {
-                  const lockedCount = prev.zanpakuto.refineStats.filter((a) => a.locked).length;
-                  const cost = 800 + lockedCount * 400;
-                  if (prev.stones < cost) {
-                    setToast(`⚠️ 石子不足（需 ${cost} 石子）！`);
-                    return prev;
-                  }
-                  const pool: StatKey[] = ['str', 'agi', 'sta', 'maxAtk', 'crit', 'dodge', 'hit', 'pierce'];
-                  const nextStats = prev.zanpakuto.refineStats.map((af) => {
-                    if (af.locked) return af;
-                    const st = pool[Math.floor(Math.random() * pool.length)];
-                    return { ...af, stat: st, value: rollAffixValue(st, Math.max(20, prev.level), 1.6) };
-                  });
-                  setToast('🗡️ 斩魄刀灵压重铸完成！');
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    zanpakuto: { ...prev.zanpakuto, refineStats: nextStats },
-                  };
-                });
-              }}
-              onUpgradeBankai={() => {
-                setState((prev) => {
-                  const lv = prev.zanpakuto.bankaiLevel;
-                  const cost = lv * 2200;
-                  if (lv >= 8 || prev.stones < cost) {
-                    setToast('⚠️ 石子不足或已达满级！');
-                    return prev;
-                  }
-                  setToast(`💎 卍解突破至 Lv.${lv + 1}，新灵压水晶槽已开启！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    zanpakuto: { ...prev.zanpakuto, bankaiLevel: lv + 1 },
-                  };
-                });
-              }}
-              onInlayBankaiCrystal={(slot) => {
-                setState((prev) => {
-                  if (prev.stones < 900) {
-                    setToast('⚠️ 注入卍解水晶需 900 石子！');
-                    return prev;
-                  }
-                  const pool: StatKey[] = ['maxAtk', 'str', 'agi', 'sta', 'crit', 'dodge'];
-                  const st = pool[Math.floor(Math.random() * pool.length)];
-                  const val = rollAffixValue(st, Math.max(25, prev.level), 1.8);
-                  const others = prev.zanpakuto.crystals.filter((c) => c.slot !== slot);
-                  setToast(`💎 卍解水晶槽 #${slot} 注入【${STAT_LABELS[st]} +${val}】（享外套BMV乘算）！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 900,
-                    zanpakuto: {
-                      ...prev.zanpakuto,
-                      crystals: [...others, { slot, stat: st, value: val }],
-                    },
-                  };
-                });
-              }}
-              onRecruitHomesteadWorker={() => {
-                setState((prev) => {
-                  if (prev.homestead.workers.length >= 5 || prev.stones < 1500) {
-                    setToast('⚠️ 石子不足或修行屋人数已满！');
-                    return prev;
-                  }
-                  const roster = [
-                    { name: '打工忍者·洛克李', outfitId: 'rock_lee', task: 'mine_stones' as const },
-                    { name: '砂隐傀儡学徒', outfitId: 'sasori', task: 'brew_chakra' as const },
-                    { name: '尸魂界十一番队士', outfitId: 'ichigo_shikai', task: 'mine_stones' as const },
-                    { name: '木叶图书管理员', outfitId: 'shikamaru', task: 'scribble_scrolls' as const },
-                  ];
-                  const pick = roster[prev.homestead.workers.length % roster.length];
-                  setToast(`🏡 已招募【${pick.name}】进入家园修行屋提升离线产出！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 1500,
-                    homestead: {
-                      ...prev.homestead,
-                      workers: [
-                        ...prev.homestead.workers,
-                        {
-                          id: `wk_${Date.now()}`,
-                          name: pick.name,
-                          outfitId: pick.outfitId,
-                          power: 500,
-                          task: pick.task,
-                          assignedAt: Date.now(),
-                        },
-                      ],
-                    },
-                  };
-                });
-              }}
-              onHarvestHomestead={() => {
-                setState((prev) => {
-                  const mins = Math.max(
-                    0,
-                    Math.floor((Date.now() - prev.homestead.lastHarvestAt) / 60000)
-                  );
-                  const stonesGain = Math.min(
-                    28000,
-                    (mins + 1) * (160 + prev.homestead.workers.length * 180)
-                  );
-                  const couponsGain = Math.min(
-                    450,
-                    (mins + 1) * (4 + prev.homestead.workers.length * 2)
-                  );
-                  setToast(`🌾 家园丰收：获得 +${stonesGain} 石子、+${couponsGain} 礼券！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones + stonesGain,
-                    coupons: prev.coupons + couponsGain,
-                    homestead: { ...prev.homestead, lastHarvestAt: Date.now() },
-                  };
-                });
-              }}
-            />
           )}
 
           {/* 6. WORLD AFK, LAS NOCHES 170, VALHALLA 3-TEAM, ARENA & WORLD BOSSES */}
@@ -1355,6 +1074,12 @@ export function App() {
                   8
                 );
               }}
+              onOpenJar={(currency) => {
+                const result = openArenaJar(state, currency);
+                if (!result) return;
+                setState(result.next);
+                setToast(`开罐获得【${result.item.name}】，已放入背包。`);
+              }}
               onStartArena={(rank, enemy, coupons, gold) => {
                 launchBattle({
                   id: `bt_arena_${rank}_${Date.now()}`,
@@ -1399,7 +1124,7 @@ export function App() {
             setState(fresh);
           }}
           onImportState={(imported) => {
-            const merged = { ...imported, slotIndex: state.slotIndex };
+            const merged = { ...migrateClassicSave(imported), slotIndex: state.slotIndex };
             saveGameToLocal(merged);
             setState(merged);
           }}

@@ -1,3 +1,4 @@
+import { ItemIcon } from "./ItemIcon";
 import React, { useState } from 'react';
 import {
   CONSUMABLES,
@@ -135,7 +136,7 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
                   }}
                   title={item ? '点击前往铁匠铺强化/洗炼，右键或点卸下按钮卸下' : EQUIP_SLOT_LABELS[slot].name}
                 >
-                  <span className="slot-icon">{EQUIP_SLOT_LABELS[slot].icon}</span>
+                  <ItemIcon item={slot} size={28} />
                   <div className="slot-meta">
                     <span className="slot-title">
                       {item ? `${item.name} ${(item.enhanceLevel ?? 0) > 0 ? `+${item.enhanceLevel}` : ''}` : EQUIP_SLOT_LABELS[slot].name}
@@ -164,7 +165,7 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
             <div className="pet-companion-slot">
               {petDef ? (
                 <span>
-                  {petDef.emoji} 出战灵宠：<strong>{petDef.name}</strong> +{equippedPetItem?.plusLevel ?? 0}（{petDef.aidSkillName}）{' '}
+                  <ItemIcon item={petDef.id} size={26} /> 出战灵宠：<strong>{petDef.name}</strong> +{equippedPetItem?.plusLevel ?? 0}（{petDef.aidSkillName}）{' '}
                   <button
                     id="btn-unequip-pet"
                     type="button"
@@ -195,7 +196,7 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
                     }
                   }}
                 >
-                  <span className="slot-icon">{EQUIP_SLOT_LABELS[slot].icon}</span>
+                  <ItemIcon item={slot} size={28} />
                   <div className="slot-meta">
                     <span className="slot-title">
                       {item ? `${item.name} ${(item.enhanceLevel ?? 0) > 0 ? `+${item.enhanceLevel}` : ''}` : EQUIP_SLOT_LABELS[slot].name}
@@ -325,9 +326,8 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
                   <div key={item.uid} className={`bag-item-row rarity-border-${item.rarity}`}>
                     <div className="bag-item-info">
                       <div className="bag-item-title">
-                        <span className="rarity-dot" style={{ background: RARITY_COLORS[item.rarity] }} />
+                        <ItemIcon item={item} size={42} />
                         <strong>
-                          {cDef?.icon ?? pDef?.emoji ?? ''}{' '}
                           {item.name}
                           {(item.plusLevel ?? 0) > 0 ? ` +${item.plusLevel}` : ''}
                           {(item.enhanceLevel ?? 0) > 0 ? ` [强+${item.enhanceLevel}]` : ''}
@@ -577,7 +577,7 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
             {CONSUMABLES.filter((c) => c.id !== 'icha_volume').map((c) => (
               <div key={c.id} className={`shop-card rarity-border-${c.rarity}`}>
                 <div className="shop-card-top">
-                  <span className="shop-icon">{c.icon}</span>
+                  <ItemIcon item={c.id} size={46} />
                   <div>
                     <strong>{c.name}</strong>
                     <span className="synth-val-tag">价值 {c.synthValue}</span>

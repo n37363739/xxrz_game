@@ -208,63 +208,6 @@ export interface ComputedStats {
   combatPower: number;
 }
 
-// Pockie Ninja 2 Systems
-export interface BloodlineDef {
-  id: string;
-  name: string;
-  clan: string;
-  rarity: OutfitRarity;
-  passiveDesc: string;
-  bonuses: Partial<Record<StatKey, number>>;
-  specialSkillBoost?: SkillSchool;
-  color: string;
-}
-
-export interface BloodsoulItem {
-  uid: string;
-  name: string;
-  stat: StatKey;
-  level: number;
-  value: number;
-  rarity: OutfitRarity;
-}
-
-export interface ZanpakutoDef {
-  id: string;
-  name: string;
-  owner: string;
-  shikaiQuote: string;
-  bankaiName: string;
-  color: string;
-  baseBonuses: Partial<Record<StatKey, number>>;
-  combatProcDesc: string;
-}
-
-export interface ZanpakutoState {
-  activeId: string;
-  unlockedIds: string[];
-  spiritLevel: number; // 刀灵等级
-  refineStats: EquipAffix[]; // 刀灵洗炼词条（可锁词条洗炼）
-  bankaiLevel: number; // 卍解等级 1~10（解锁水晶槽）
-  crystals: { slot: number; stat: StatKey; value: number }[];
-}
-
-export interface HomesteadWorker {
-  id: string;
-  name: string;
-  outfitId: string;
-  power: number;
-  task: 'mine_stones' | 'brew_chakra' | 'scribble_scrolls';
-  assignedAt: number;
-}
-
-export interface HomesteadState {
-  level: number;
-  treeMaturity: number; // 0-100
-  lastHarvestAt: number;
-  workers: HomesteadWorker[];
-}
-
 export interface MapZone {
   id: string;
   name: string;
@@ -342,14 +285,6 @@ export interface GameState {
 
   // Inventory
   inventory: InventoryItem[];
-
-  // Pockie Ninja 2 Systems
-  activeBloodlineId: string | null;
-  unlockedBloodlines: string[];
-  bloodlineLevels: Record<string, number>;
-  equippedBloodsouls: BloodsoulItem[];
-  zanpakuto: ZanpakutoState;
-  homestead: HomesteadState;
 
   // Progression & Modes
   currentZoneId: string;

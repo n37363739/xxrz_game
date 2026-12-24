@@ -1,3 +1,4 @@
+import { ItemIcon } from "./ItemIcon";
 import React, { useMemo, useState } from 'react';
 import { getSynthesisPreview } from '../engine/statsAndSynth';
 import type { GameState, InventoryItem } from '../types/game';
@@ -20,27 +21,21 @@ const CLASSIC_RECIPES_GUIDE = [
   },
   {
     id: 'blue_outfit',
-    title: '合成蓝色中级外套 (90%)',
+    title: '合成蓝色中级外套 (70%)',
     formula: '灰色外套(28) + 2S蓝装(31) + 2S蓝装(31)',
     note: '经典出鸣人/佐助/一护/宁次/赤砂之蝎配方',
   },
   {
     id: 'orange_outfit',
-    title: '合成橙色影级外套 (80%)',
+    title: '合成橙色影级外套 (70%)',
     formula: '蓝色外套(35) + 3S橙装(39) + 3S橙装(39)',
     note: '出四代水门/宇智波鼬/我爱罗/冬狮郎/乌尔奇奥拉！',
-  },
-  {
-    id: 'gold_outfit',
-    title: '觉醒小忍2金色神外套',
-    formula: '橙色外套(42) + 4S金装/橙外套 + 幸运宝石',
-    note: '出九尾仙人鸣人 / 完全虚化牛头一护 / 崩玉蓝染 / 六道佩恩！',
   },
   {
     id: 'reroll_outfit',
     title: '同阶洗外套（保留+强化等级）',
     formula: '任意外套 + 1S装备(22) + 1S装备(22)',
-    note: '95%几率转换为同品质其他动漫角色外套并继承+等级！',
+    note: '90%几率转换为同品质其他动漫角色外套并继承+等级！',
   },
   {
     id: 'vulture_100',
@@ -166,16 +161,10 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
         ...pick((i) => i.kind === 'outfit' && i.rarity === 'blue', 1, used),
         ...pick((i) => i.kind === 'equip' && i.synthValue >= 38, 2, used),
       ];
-    } else if (recipeId === 'gold_outfit') {
-      filled = [
-        ...pick((i) => i.kind === 'outfit' && i.rarity === 'orange', 1, used),
-        ...pick((i) => i.synthValue >= 42, 1, used),
-        ...pick((i) => i.refId === 'lucky_gem' || i.synthValue >= 42, 1, used),
-      ];
     } else if (recipeId === 'reroll_outfit') {
       filled = [
         ...pick((i) => i.kind === 'outfit', 1, used),
-        ...pick((i) => i.kind === 'equip' && i.synthValue <= 31, 2, used),
+        ...pick((i) => i.kind === 'equip' && i.quality === 'blue_1s', 2, used),
       ];
     } else if (recipeId === 'ice_dragon') {
       filled = [
@@ -251,13 +240,14 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
                 {it ? (
                   <>
                     <strong>
+                      <ItemIcon item={it} />
                       {it.name} {(it.plusLevel ?? 0) > 0 ? `+${it.plusLevel}` : ''}
                     </strong>
                     <span className="synth-val-tag">价值 {it.synthValue}</span>
                     <span className="tiny-hint">点击取出</span>
                   </>
                 ) : (
-                  <span className="muted-sub">材料槽 #{idx + 1}</span>
+                  <span className="muted-sub">{idx === 0 ? '主物品' : '催化物 ' + idx}</span>
                 )}
               </div>
             );
@@ -309,6 +299,7 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
                 onClick={() => putIntoSlot(cand.virtualKey)}
               >
                 <span className="cand-name">
+                  <ItemIcon item={cand.item} size={26} />
                   {cand.item.name}
                   {(cand.item.plusLevel ?? 0) > 0 ? `+${cand.item.plusLevel}` : ''}
                 </span>
@@ -321,7 +312,7 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
 
       {/* Right: Classic 2011 Formula Cookbook with One-Click Auto-Fill */}
       <div className="right-work-card">
-        <h3>📘 2011原版合成秘籍宝典（点击一键配料）</h3>
+        <h3>📘 合成配方（点击一键配料）</h3>
         <div className="recipe-guide-list">
           {CLASSIC_RECIPES_GUIDE.map((rc) => (
             <div key={rc.id} className="recipe-guide-item">

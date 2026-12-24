@@ -116,11 +116,10 @@ export const WORLD_ZONES: MapZone[] = [
     name: '虚圈·虚夜王座（Lv.60~100）',
     minLevel: 55,
     bg: 'las_noches',
-    desc: '十刃与六道神话级禁区，极高概率爆出4S神铸金装、幸运宝石与小忍2金色神外套材料！',
+    desc: '十刃镇守的禁区，可掉落4S装备。',
     monsters: [
       makeEnemy('m_grimmjow', '葛力姆乔', '豹王归刃', 64, 'grimmjow', ['bloodboil', 'lotus', 'great_strength', 'eight_gates', 'assassinate'], 'speed'),
       makeEnemy('m_ulquiorra', '二段归刃·乌尔奇奥拉', '雷霆之枪', 72, 'ulquiorra', ['cursed_seal', 'chidori', 'static_field', 'creation_rebirth', 'reaper_death_seal'], 'tank', 'yoruichi_cat'),
-      makeEnemy('m_aizen', '崩玉蓝染', '破碎镜花水月', 82, 'hogyoku_aizen', ['flying_thunder_god', 'five_elements_seal', 'death_mirage', 'chidori', 'prayer', 'creation_rebirth'], 'boss', 'kurama_cub'),
     ],
     dropRarityWeights: { white: 0, blue_1s: 0, blue_2s: 25, orange_3s: 52, gold_4s: 23 },
   },
@@ -136,12 +135,9 @@ const LAS_NOCHES_BOSS_ROSTER: { outfitId: string; name: string; title: string; s
   { outfitId: 'neji', name: '宗家日向宁次', title: '绝命封穴师', skills: ['eight_trigrams', 'chakra_blade', 'substitution', 'earth_prison'], arch: 'dodge' },
   { outfitId: 'grimmjow', name: '第六十刃·葛力姆乔', title: '虚夜宫60层领主', skills: ['bloodboil', 'lotus', 'assassinate', 'eight_gates', 'thunderfall'], arch: 'speed' },
   { outfitId: 'itachi', name: '宇智波鼬', title: '须佐十拳剑', skills: ['liquor', 'sunset', 'fireball', 'death_mirage', 'substitution', 'creation_rebirth'], arch: 'boss' },
-  { outfitId: 'hitsugaya', name: '卍解·冬狮郎', title: '冰天百华葬', skills: ['crystal_blade', 'giant_waterfall', 'bomb', 'prayer', 'creation_rebirth'], arch: 'boss' },
+  { outfitId: 'hitsugaya', name: '冬狮郎', title: '冰天百华葬', skills: ['crystal_blade', 'giant_waterfall', 'bomb', 'prayer', 'creation_rebirth'], arch: 'boss' },
   { outfitId: 'ulquiorra', name: '第四十刃·乌尔奇奥拉', title: '黑翼大魔领主', skills: ['flying_thunder_god', 'static_field', 'chidori', 'windstorm_array', 'creation_rebirth'], arch: 'boss' },
   { outfitId: 'minato', name: '四代火影·波风水门', title: '时空飞雷神', skills: ['flying_thunder_god', 'quickstep', 'rasengan', 'substitution', 'gale_palm', 'creation_rebirth'], arch: 'dodge' },
-  { outfitId: 'six_paths_pain', name: '佩恩六道·天道', title: '超·神罗天征', skills: ['cursed_seal', 'five_elements_seal', 'reaper_death_seal', 'windstorm_array', 'mud_wall', 'creation_rebirth'], arch: 'boss' },
-  { outfitId: 'vasto_ichigo', name: '完全虚化·牛头一护', title: '虚夜宫150层暴君', skills: ['bloodboil', 'quickstep', 'chidori', 'rasengan', 'eight_gates', 'creation_rebirth'], arch: 'boss' },
-  { outfitId: 'hogyoku_aizen', name: '虚圈之王·崩玉蓝染', title: '虚夜宫170层终焉神明', skills: ['flying_thunder_god', 'quickstep', 'detonating_clay', 'five_elements_seal', 'prayer', 'creation_rebirth'], arch: 'boss' },
 ];
 
 export function getLasNochesEnemy(floor: number): EnemyTemplate {
@@ -271,23 +267,6 @@ export const VALHALLA_STAGES: ValhallaStage[] = [
       ],
     ],
   },
-  {
-    id: 'vh_66',
-    name: '六道神殿 (Lv.66)',
-    levelReq: 58,
-    desc: '小小忍者2终极组队秘境！车轮迎战九尾鸣人与崩玉蓝染，必出4S金装套装！',
-    setDropName: '六道神铸套',
-    stoneReward: 22000,
-    waves: [
-      [
-        makeEnemy('vh4_1', '六道佩恩·天道', '轮回神罚', 65, 'six_paths_pain', ['cursed_seal', 'five_elements_seal', 'windstorm_array', 'mud_wall'], 'tank'),
-        makeEnemy('vh4_2', '九尾仙人·鸣人', '金色闪耀', 67, 'bijuu_naruto', ['quickstep', 'rasengan', 'gale_palm', 'tailed_beast_heart', 'creation_rebirth'], 'speed'),
-      ],
-      [
-        makeEnemy('vh4_boss', '崩玉神明·蓝染', '英灵之巅', 72, 'hogyoku_aizen', ['flying_thunder_god', 'detonating_clay', 'reaper_death_seal', 'death_mirage', 'prayer', 'creation_rebirth'], 'boss', 'kurama_cub'),
-      ],
-    ],
-  },
 ];
 
 // ================= 单机竞技场：12 位高拟真经典流派 AI 玩家 =================
@@ -385,28 +364,28 @@ export const ARENA_RIVALS: ArenaRival[] = [
   },
   {
     rank: 3,
-    name: '神罗天征·痛楚',
+    name: '砂瀑·封印',
     guild: '雨隐之神',
     archetypeLabel: '天咒双封反制',
-    enemy: makeEnemy('ar_3', '神罗天征·痛楚', '竞技场#3', 63, 'six_paths_pain', ['cursed_seal', 'five_elements_seal', 'reaper_death_seal', 'windstorm_array', 'great_strength', 'creation_rebirth'], 'tank', 'kurama_cub'),
+    enemy: makeEnemy('ar_3', '砂瀑·封印', '竞技场#3', 63, 'gaara', ['cursed_seal', 'five_elements_seal', 'reaper_death_seal', 'windstorm_array', 'great_strength', 'creation_rebirth'], 'tank', 'kurama_cub'),
     rewardCoupons: 400,
     rewardGold: 140,
   },
   {
     rank: 2,
-    name: '牛头虚化·王虚闪',
+    name: '斩月·突袭',
     guild: '假面军势',
-    archetypeLabel: '双6力敏狂暴',
-    enemy: makeEnemy('ar_2', '牛头虚化·王虚闪', '竞技场#2', 70, 'vasto_ichigo', ['bloodboil', 'quickstep', 'chidori', 'rasengan', 'assassinate', 'creation_rebirth'], 'speed', 'kurama_cub'),
+    archetypeLabel: '力敏狂暴',
+    enemy: makeEnemy('ar_2', '斩月·突袭', '竞技场#2', 70, 'ichigo_shikai', ['bloodboil', 'quickstep', 'chidori', 'rasengan', 'assassinate', 'creation_rebirth'], 'speed', 'kurama_cub'),
     rewardCoupons: 520,
     rewardGold: 190,
   },
   {
     rank: 1,
-    name: '立于天顶·镜花水月',
+    name: '黑翼·虚闪',
     guild: '虚夜至尊殿',
     archetypeLabel: '全能六边形神王',
-    enemy: makeEnemy('ar_1', '立于天顶·镜花水月', '竞技场魁首#1', 80, 'hogyoku_aizen', ['flying_thunder_god', 'quickstep', 'detonating_clay', 'five_elements_seal', 'prayer', 'creation_rebirth'], 'boss', 'kurama_cub'),
+    enemy: makeEnemy('ar_1', '黑翼·虚闪', '竞技场魁首#1', 80, 'ulquiorra', ['flying_thunder_god', 'quickstep', 'detonating_clay', 'five_elements_seal', 'prayer', 'creation_rebirth'], 'boss', 'kurama_cub'),
     rewardCoupons: 800,
     rewardGold: 300,
   },
@@ -428,7 +407,7 @@ export const WORLD_BOSSES: {
     subtitle: '风沙磁遁巨兽',
     recLevel: 18,
     enemy: makeEnemy('wb_1', '一尾·守鹤', '尾兽讨伐BOSS', 20, 'gaara', ['windstorm_array', 'mud_wall', 'mud_river', 'great_strength'], 'boss', 'gamabunta_pet'),
-    dropDesc: '必掉金子、强化石与2S/3S装备，概率掉【我爱罗】橙外套！',
+    dropDesc: '必掉金子、幸运宝石与3S装备，概率掉【我爱罗】橙外套！',
     goldReward: 80,
   },
   {
@@ -437,7 +416,7 @@ export const WORLD_BOSSES: {
     subtitle: '熔岩火海领主',
     recLevel: 35,
     enemy: makeEnemy('wb_4', '熔遁尾兽化身', '尾兽讨伐BOSS', 38, 'itachi', ['liquor', 'sunset', 'fireball', 'balsam', 'eight_gates'], 'boss', 'ice_dragon_pet'),
-    dropDesc: '必掉金子、幸运宝石与3S橙装，概率掉【冰钻龙宝宝】！',
+    dropDesc: '必掉金子、幸运宝石与3S橙装，概率掉【宇智波鼬】外套！',
     goldReward: 160,
   },
   {
@@ -445,17 +424,17 @@ export const WORLD_BOSSES: {
     name: '九尾妖狐·九喇嘛暴走',
     subtitle: '毁天灭地尾兽玉',
     recLevel: 55,
-    enemy: makeEnemy('wb_9', '暴走九尾·九喇嘛', '终极尾兽BOSS', 60, 'bijuu_naruto', ['flying_thunder_god', 'bloodboil', 'rasengan', 'great_strength', 'tailed_beast_heart', 'creation_rebirth'], 'boss', 'kurama_cub'),
-    dropDesc: '必掉大量金子、4S神铸金装，有几率直接掉落【九尾仙人·鸣人】金色神装或【九尾灵狐】宠物！',
+    enemy: makeEnemy('wb_9', '暴走九尾·九喇嘛', '终极尾兽BOSS', 60, 'naruto_classic', ['flying_thunder_god', 'bloodboil', 'rasengan', 'great_strength', 'tailed_beast_heart', 'creation_rebirth'], 'boss', 'kurama_cub'),
+    dropDesc: '必掉大量金子、4S神铸金装，有几率直接掉落【鸣人】外套！',
     goldReward: 320,
   },
   {
     id: 'wb_espada_zero',
-    name: '崩玉虚皇·终焉审判',
-    subtitle: '小忍2最高难单机世界BOSS',
+    name: '黑翼·终焉审判',
+    subtitle: '虚圈守关首领',
     recLevel: 75,
-    enemy: makeEnemy('wb_aizen', '崩玉虚皇·蓝染', '神话世界BOSS', 85, 'hogyoku_aizen', ['flying_thunder_god', 'quickstep', 'detonating_clay', 'five_elements_seal', 'reaper_death_seal', 'creation_rebirth'], 'boss', 'kurama_cub'),
-    dropDesc: '必掉海量金子、4S神铸套装，高概率掉落【崩玉融合·蓝染】或【完全虚化·牛头一护】！',
+    enemy: makeEnemy('wb_aizen', '黑翼·乌尔奇奥拉', '神话世界BOSS', 85, 'ulquiorra', ['flying_thunder_god', 'quickstep', 'detonating_clay', 'five_elements_seal', 'reaper_death_seal', 'creation_rebirth'], 'boss', 'kurama_cub'),
+    dropDesc: '必掉海量金子、4S神铸套装，有机会获得乌尔奇奥拉外套！',
     goldReward: 550,
   },
 ];
