@@ -1,3 +1,4 @@
+import { InventoryGrid } from './InventoryGrid';
 import { ItemIcon } from "./ItemIcon";
 import React, { useMemo, useState } from 'react';
 import { getSynthesisPreview } from '../engine/statsAndSynth';
@@ -5,10 +6,12 @@ import type { GameState, InventoryItem } from '../types/game';
 
 interface SynthesisHutProps {
   state: GameState;
+  initialUid?: string;
   onExecuteSynthesis: (slotUids: [string, string, string]) => {
     success: boolean;
     message: string;
     created?: InventoryItem;
+    blocked?: boolean;
   };
 }
 
@@ -63,13 +66,13 @@ const CLASSIC_RECIPES_GUIDE = [
   },
 ];
 
-export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynthesis }) => {
+export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, initialUid, onExecuteSynthesis }) => {
   const [slotKeys, setSlotKeys] = useState<[string | null, string | null, string | null]>([
-    null,
+    initialUid ? initialUid + "#0" : null,
     null,
     null,
   ]);
-  const [lastResult, setLastResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [lastResult, setLastResult] = useState<ReturnType<SynthesisHutProps['onExecuteSynthesis']> | null>(null);
 
   const equippedUidSet = useMemo(
     () =>
@@ -109,24 +112,30 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
     state.gm.enabled && state.gm.alwaysSynthSuccess
   );
 
-  const putIntoSlot = (vKey: string) => {
-    if (slotKeys.includes(vKey)) {
-      setSlotKeys(slotKeys.map((k) => (k === vKey ? null : k)) as [string | null, string | null, string | null]);
+  const putIntoSlot = (item: InventoryItem) => {
+    const empty = slotKeys.indexOf(null);
+    const candidate = expandedCandidates.find(c =>
+      c.item.uid === item.uid && !slotKeys.includes(c.virtualKey));
+    if (empty < 0) {
+      setLastResult({ success: false, message: '三个位置已放满，点击上方物品可取出。' });
       return;
     }
-    const emptyIdx = slotKeys.findIndex((k) => k === null);
-    if (emptyIdx !== -1) {
-      const next = [...slotKeys] as [string | null, string | null, string | null];
-      next[emptyIdx] = vKey;
-      setSlotKeys(next);
-    }
+    if (!candidate) return;
+    const next: typeof slotKeys = [...slotKeys];
+    next[empty] = candidate.virtualKey;
+    setSlotKeys(next);
+    setLastResult(null);
   };
 
   const autoFillRecipe = (recipeId: string) => {
     setLastResult(null);
+    // Use a matching quick-selected item first. Never auto-spend socketed gear.
+    const candidates = expandedCandidates
+      .filter(c => !c.item.gems?.length)
+      .sort((a, b) => Number(b.virtualKey === slotKeys[0]) - Number(a.virtualKey === slotKeys[0]));
     const pick = (pred: (it: InventoryItem) => boolean, count: number, exclude: Set<string>): string[] => {
       const res: string[] = [];
-      for (const cand of expandedCandidates) {
+      for (const cand of candidates) {
         if (exclude.has(cand.virtualKey)) continue;
         if (pred(cand.item)) {
           res.push(cand.virtualKey);
@@ -154,12 +163,12 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
     } else if (recipeId === 'blue_outfit') {
       filled = [
         ...pick((i) => i.kind === 'outfit' && i.rarity === 'gray', 1, used),
-        ...pick((i) => i.kind === 'equip' && i.synthValue >= 30, 2, used),
+        ...pick((i) => i.kind === 'equip' && i.quality === 'blue_2s', 2, used),
       ];
     } else if (recipeId === 'orange_outfit') {
       filled = [
         ...pick((i) => i.kind === 'outfit' && i.rarity === 'blue', 1, used),
-        ...pick((i) => i.kind === 'equip' && i.synthValue >= 38, 2, used),
+        ...pick((i) => i.kind === 'equip' && i.quality === 'orange_3s', 2, used),
       ];
     } else if (recipeId === 'reroll_outfit') {
       filled = [
@@ -169,12 +178,12 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
     } else if (recipeId === 'ice_dragon') {
       filled = [
         ...pick((i) => i.kind === 'pet' && i.synthValue === 30, 1, used),
-        ...pick((i) => i.synthValue >= 31, 2, used),
+        ...pick((i) => i.kind === 'equip' && ['blue_2s','orange_3s'].includes(i.quality ?? ''), 2, used),
       ];
     } else if (recipeId === 'outfit_plus') {
       // Find any outfit with >=3 copies or 2 + lucky gem
       const counts: Record<string, string[]> = {};
-      expandedCandidates
+      candidates
         .filter((c) => c.item.kind === 'outfit')
         .forEach((c) => {
           counts[c.item.refId] = counts[c.item.refId] ?? [];
@@ -182,8 +191,17 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
         });
       const triple = Object.values(counts).find((arr) => arr.length >= 3);
       if (triple) filled = triple.slice(0, 3);
+      else {
+        const pair = candidates.find(a => a.item.kind === 'outfit' &&
+          candidates.some(b => b.item.kind === 'outfit' && b.item.rarity === a.item.rarity &&
+            b.item.uid !== a.item.uid));
+        if (pair) filled = [
+          ...pick(i => i.kind === 'outfit' && i.rarity === pair.item.rarity, 2, used),
+          ...pick(i => i.refId === 'lucky_gem', 1, used),
+        ];
+      }
     } else if (recipeId === 'gear_up') {
-      for (const q of ['orange_3s', 'blue_2s', 'blue_1s'] as const) {
+      for (const q of ['blue_1s', 'blue_2s', 'orange_3s'] as const) {
         const set3 = pick((i) => i.kind === 'equip' && i.quality === q, 3, new Set());
         if (set3.length === 3) {
           filled = set3;
@@ -197,20 +215,24 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
     } else {
       setLastResult({
         success: false,
-        message: '行囊中未穿戴的对应配方材料不足3件（已穿戴中的外套/装备不会放入熔炉）。',
+        message: '符合配方的材料不足。自动配料会跳过已穿戴、已镶嵌的物品。',
       });
     }
   };
 
   const handleSynthClick = () => {
     if (!resolvedSlots[0] || !resolvedSlots[1] || !resolvedSlots[2]) return;
+    if (resolvedSlots.some(i => i?.gems?.length) &&
+      !window.confirm('已镶嵌的宝石可能随装备一起消耗，确定合成？')) return;
     const res = onExecuteSynthesis([
       resolvedSlots[0].uid,
       resolvedSlots[1].uid,
       resolvedSlots[2].uid,
     ]);
-    setLastResult({ success: res.success, message: res.message });
-    setSlotKeys([null, null, null]);
+    setLastResult(res);
+    if (!res.blocked) {
+      setSlotKeys([res.success ? null : resolvedSlots[0].uid + '#0', null, null]);
+    }
   };
 
   return (
@@ -226,11 +248,12 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
           {[0, 1, 2].map((idx) => {
             const it = resolvedSlots[idx];
             return (
-              <div
+              <button type="button"
                 key={idx}
                 className={`crucible-slot ${it ? `filled rarity-border-${it.rarity}` : ''}`}
                 onClick={() => {
                   if (slotKeys[idx]) {
+                    setLastResult(null);
                     const next = [...slotKeys] as [string | null, string | null, string | null];
                     next[idx] = null;
                     setSlotKeys(next);
@@ -249,7 +272,7 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
                 ) : (
                   <span className="muted-sub">{idx === 0 ? '主物品' : '催化物 ' + idx}</span>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>
@@ -279,6 +302,21 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
             <p className="muted-sub">请从下方闲置材料或右侧【一键填入经典配方】中选择 3 件物品放入合成炉。</p>
           )}
 
+          {lastResult?.created && (
+            <div className="synth-output">
+              <ItemIcon item={lastResult.created} size={48} />
+              <strong>{lastResult.created.name}</strong>
+              <button type="button" className="action-btn" onClick={() => {
+                const result = lastResult.created!;
+                const stack = expandedCandidates.find(c => c.item.uid === result.uid ||
+                  (['gem','consumable'].includes(result.kind) && c.item.refId === result.refId));
+                if (stack) {
+                  setSlotKeys([stack.virtualKey, null, null]);
+                  setLastResult(null);
+                }
+              }}>作为主物品</button>
+            </div>
+          )}
           {lastResult && (
             <div className={`synth-toast ${lastResult.success ? 'ok' : 'fail'}`}>
               {lastResult.message}
@@ -286,28 +324,11 @@ export const SynthesisHut: React.FC<SynthesisHutProps> = ({ state, onExecuteSynt
           )}
         </div>
 
-        {/* Candidate Bag Items */}
-        <h4>🎒 可投入合成的闲置物品（已自动保护穿戴中物品）</h4>
-        <div className="synth-candidates-grid">
-          {expandedCandidates.map((cand) => {
-            const selected = slotKeys.includes(cand.virtualKey);
-            return (
-              <button
-                key={cand.virtualKey}
-                type="button"
-                className={`synth-cand-chip rarity-border-${cand.item.rarity} ${selected ? 'selected' : ''}`}
-                onClick={() => putIntoSlot(cand.virtualKey)}
-              >
-                <span className="cand-name">
-                  <ItemIcon item={cand.item} size={26} />
-                  {cand.item.name}
-                  {(cand.item.plusLevel ?? 0) > 0 ? `+${cand.item.plusLevel}` : ''}
-                </span>
-                <span className="cand-val">值{cand.item.synthValue}</span>
-              </button>
-            );
-          })}
-        </div>
+        <h4>合成材料</h4>
+        <p className="muted-sub">每次点击放入一件，点击上方槽位取出。已穿戴物品不会出现在这里。</p>
+        <InventoryGrid items={state.inventory.filter(i => !equippedUidSet.has(i.uid))}
+          equipped={equippedUidSet} onInsert={putIntoSlot}
+          reserved={item => resolvedSlots.filter(i => i?.uid === item.uid).length} />
       </div>
 
       {/* Right: Classic 2011 Formula Cookbook with One-Click Auto-Fill */}

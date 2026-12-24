@@ -1,3 +1,4 @@
+import { ItemIcon } from "./ItemIcon";
 import { jarPrices, type JarCurrency } from "../engine/arenaJar";
 import React, { useState } from 'react';
 import {
@@ -330,6 +331,7 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
             🏆 忍界竞技场当前排名：<strong>第 #{state.arenaRank} 名</strong>（声望积分：{state.arenaPoints}） · 击败排名高于你的经典流派 AI 忍者即可晋升段位并赢取丰厚【礼券】与【金子】！
           </div>
           <div className="arena-jar">
+            <ItemIcon item="arena_jar" size={50} />
             <strong>外套陶罐 · 随机一件灰色外套</strong>
             <button className="action-btn" disabled={state.arenaPoints < jarPrices.arenaPoints} onClick={() => onOpenJar("arenaPoints")}>{jarPrices.arenaPoints} 积分开罐</button>
             <button className="action-btn primary" disabled={state.gold < jarPrices.gold} onClick={() => onOpenJar("gold")}>{jarPrices.gold} 金子开罐</button>

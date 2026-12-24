@@ -181,6 +181,15 @@ export interface SynthesisPreview {
   execute: (playerLevel: number) => InventoryItem;
 }
 
+// Validate against the current save before charging stones or rolling a result.
+export function canUseMaterials(state: GameState, slots: [string, string, string]): boolean {
+  const worn = new Set([state.equippedOutfitUid, state.equippedPetUid, ...Object.values(state.equippedGear)]);
+  return slots.every(uid => {
+    const item = state.inventory.find(i => i.uid === uid);
+    return !worn.has(uid) && !!item && item.count >= slots.filter(id => id === uid).length;
+  });
+}
+
 export function getSynthesisPreview(
   slots: [InventoryItem | null, InventoryItem | null, InventoryItem | null],
   alwaysSuccess = false

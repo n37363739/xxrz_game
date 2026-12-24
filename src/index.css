@@ -560,15 +560,6 @@ input {
 }
 
 /* Bag List */
-.bag-items-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 540px;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
 .bag-item-row {
   display: flex;
   justify-content: space-between;
@@ -1036,38 +1027,6 @@ input {
   background: #fbe3df;
   color: #8f2619;
   border: 1px solid #e59a8f;
-}
-
-.synth-candidates-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  max-height: 230px;
-  overflow-y: auto;
-  margin-top: 8px;
-}
-
-.synth-cand-chip {
-  background: var(--parchment-card);
-  border: 1.5px solid #c9b595;
-  border-left-width: 4px;
-  border-radius: 7px;
-  padding: 5px 9px;
-  font-size: 0.79rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.synth-cand-chip.selected {
-  background: #ffe7bf;
-  border-color: var(--vermilion);
-}
-
-.cand-val {
-  font-size: 0.72rem;
-  color: var(--ink-muted);
 }
 
 .recipe-guide-list {
@@ -1724,4 +1683,98 @@ body {
   #hotspot-forge { top: 50% !important; }
   .nav-tab-btn { min-width: 86px; font-size: 14px; }
   .top-hud-bar,.hud-currencies,.bag-item-row { flex-wrap: wrap; }
+}
+
+.item-icon.treasures { background-image: url('./assets/treasures.webp'); }
+.pack {
+  padding: 10px;
+  background: linear-gradient(#513930,#302224);
+  border: 3px ridge #be9658;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 2px #281815;
+  color: #ffdf9f;
+  font-size: 13px;
+  margin: 10px 0;
+}
+.pack-tools, .pack-pages, .gear-delta, .synth-output {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pack-tools input, .pack-tools select, .pack-pages button {
+  color: #ffe8c4;
+  border: 1px solid #906a46;
+  background: #261b1c;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.pack-tools input { flex: 1; width: 100px; min-width: 70px; }
+.pack-tools input::placeholder { color: #d8b995; }
+.pack-pages { justify-content: center; gap: 18px; }
+.pack-pages button:disabled { opacity: .5; }
+.pack-pages button:enabled { cursor: pointer; background: #613724; }
+.pack-cells {
+  display: grid;
+  grid-template-columns: repeat(10,minmax(0,1fr));
+  gap: 5px;
+  padding: 9px 0;
+}
+.synth-crucible-card .pack-cells { grid-template-columns: repeat(6,minmax(0,1fr)); }
+.pack-cell, .pack-blank {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 5px;
+  border: 1px solid #785438;
+  box-shadow: inset 0 2px 5px #120d12,0 1px #946740;
+  background: linear-gradient(135deg,#24181b,#423030);
+}
+.pack-cell { display: grid; place-items: center; cursor: pointer; background: #121328; }
+.pack-cell .item-icon {
+  position: absolute;
+  width: 96% !important;
+  height: 96% !important;
+  margin: 0;
+  border: 0;
+}
+.pack-cell.quality-blue { border-color: #63a9f5; }
+.pack-cell.quality-orange { border-color: #f0843b; }
+.pack-cell.quality-gold { border-color: #ffda52; }
+.pack-cell[aria-pressed=true], .pack-cell:hover, .pack-cell:focus-visible {
+  outline: 2px solid #ffdc7e;
+  box-shadow: 0 0 10px #f39025;
+}
+.pack-cell:disabled { opacity: .55; cursor: default; }
+.pack-cell em, .pack-cell b, .pack-cell small {
+  position: absolute;
+  font: bold 12px/1.4 sans-serif;
+  color: white;
+  background: #17120dd9;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.pack-cell em { top: 0; left: 0; background: #196448; }
+.pack-cell b { top: 0; right: 0; color: #ffdf85; }
+.pack-cell small { bottom: 0; right: 0; }
+.bag-item-row { display: grid; gap: 8px; justify-content: stretch; }
+.bag-item-actions { flex-wrap: wrap; }
+.gear-delta { font-size: 13px; border-top: 1px dashed #c5a681; padding-top: 6px; }
+.gain { color: #116345; }
+.loss { color: #9e2316; }
+.synth-output { padding: 10px 0; }
+.panel-two-col > * { min-width: 0; }
+@media (max-width: 1160px) {
+  .pack-cells { grid-template-columns: repeat(6,minmax(0,1fr)); }
+}
+@media (max-width: 660px) {
+  .character-layout .right-work-card { grid-row: 1; }
+  .panel-two-col { grid-template-columns: minmax(0,1fr); }
+  .panel-two-col > * { padding: 9px; }
+  .pack-cells,.synth-crucible-card .pack-cells { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .pack-tools select { max-width: 110px; }
+  .paperdoll-stage { grid-template-columns: 1fr 1fr; }
+  .paperdoll-center { grid-column: 1/-1; grid-row: 1; }
+  .subtab-bar,.filter-row { flex-wrap: wrap; }
+  .crucible-slot { padding: 6px 2px; font-size: 12px; overflow-wrap: anywhere; }
 }

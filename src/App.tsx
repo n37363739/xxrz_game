@@ -38,6 +38,7 @@ import {
 import {
   computePlayerStats,
   expForNextLevel,
+  canUseMaterials,
   consumeSynthesisMaterials,
   getSynthesisPreview,
 } from './engine/statsAndSynth';
@@ -84,6 +85,7 @@ export function App() {
   });
 
   const [activeTab, setActiveTab] = useState<MainTab>('town');
+  const [quickUid, setQuickUid] = useState<string>();
   const [charSubTab, setCharSubTab] = useState<'bag' | 'forge' | 'shop' | 'codex'>('bag');
   const [advInitialMode, setAdvInitialMode] = useState<
     'world' | 'las_noches' | 'valhalla' | 'arena' | 'boss'
@@ -421,6 +423,9 @@ export function App() {
 
   // ================= 3-IN-1 SYNTHESIS EXECUTION =================
   const handleExecuteSynthesis = (slotUids: [string, string, string]) => {
+    if (!canUseMaterials(state, slotUids)) {
+      return { success: false, blocked: true, message: '材料数量不足或已穿戴，请重新选取。' };
+    }
     const items = slotUids.map((id) => state.inventory.find((i) => i.uid === id) ?? null) as [
       InventoryItem | null,
       InventoryItem | null,
@@ -428,10 +433,10 @@ export function App() {
     ];
     const preview = getSynthesisPreview(items, state.gm.enabled && state.gm.alwaysSynthSuccess);
     if (!preview || !items[0] || !items[1] || !items[2]) {
-      return { success: false, message: '合成材料无效！' };
+      return { success: false, blocked: true, message: '合成材料无效！' };
     }
     if (state.stones < preview.stoneCost) {
-      return { success: false, message: `石子不足（需要 ${preview.stoneCost} 石子）！` };
+      return { success: false, blocked: true, message: `石子不足（需要 ${preview.stoneCost} 石子）！` };
     }
 
     const rollOk = Math.random() * 100 <= preview.successRate;
@@ -701,6 +706,8 @@ export function App() {
             className={`nav-tab-btn ${activeTab === key && !battleCtx ? 'active' : ''}`}
             onClick={() => {
               setBattleCtx(null);
+              setQuickUid(undefined);
+              if (key === "character") setCharSubTab("bag");
               setActiveTab(key);
             }}
           >
@@ -826,7 +833,7 @@ export function App() {
                 type="button"
                 className="town-hotspot"
                 style={{ left: '12%', top: '36%' }}
-                onClick={() => setActiveTab('synthesis')}
+                onClick={() => { setQuickUid(undefined); setActiveTab("synthesis"); }}
               >
                 <strong>合成屋</strong>
                 <span>外套 · 宠物 · 装备</span>
@@ -908,6 +915,7 @@ export function App() {
               state={state}
               stats={stats}
               initialSubTab={charSubTab}
+              onQuickSynth={uid => { setQuickUid(uid); setActiveTab("synthesis"); }}
               onEquipItem={handleEquipItem}
               onUnequipSlot={handleUnequipSlot}
               onUnequipPet={() => {
@@ -970,7 +978,7 @@ export function App() {
 
           {/* 4. 3-IN-1 SYNTHESIS HUT */}
           {activeTab === 'synthesis' && (
-            <SynthesisHut state={state} onExecuteSynthesis={handleExecuteSynthesis} />
+            <SynthesisHut key={state.slotIndex} initialUid={quickUid} state={state} onExecuteSynthesis={handleExecuteSynthesis} />
           )}
 
           {/* 6. WORLD AFK, LAS NOCHES 170, VALHALLA 3-TEAM, ARENA & WORLD BOSSES */}

@@ -1,3 +1,5 @@
+import { InventoryGrid } from "./InventoryGrid";
+import { EquipComparison } from "./EquipComparison";
 import { ItemIcon } from "./ItemIcon";
 import React, { useState } from 'react';
 import {
@@ -26,6 +28,7 @@ interface CharacterAndForgePanelProps {
   onUnequipSlot: (slot: EquipSlot) => void;
   onUnequipPet: () => void;
   onUseConsumable: (item: InventoryItem) => void;
+  onQuickSynth: (uid: string) => void;
   onSellItem: (item: InventoryItem) => void;
   onEnhanceEquip: (equipUid: string) => void;
   onToggleAffixLock: (equipUid: string, affixId: string) => void;
@@ -51,6 +54,7 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
   onUnequipSlot,
   onUnequipPet,
   onUseConsumable,
+  onQuickSynth,
   onSellItem,
   onEnhanceEquip,
   onToggleAffixLock,
@@ -98,7 +102,7 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
       .reduce((acc, cur) => acc + cur.count, 0);
 
   return (
-    <div className="panel-two-col">
+    <div className="panel-two-col character-layout">
       {/* Left Column: Authentic Character Paperdoll & BMV Stat Breakdown */}
       <div className="paperdoll-card">
         <div className="paperdoll-header">
@@ -315,8 +319,8 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
               ))}
             </div>
 
-            <div className="bag-items-list">
-              {filteredBag.map((item) => {
+            <InventoryGrid key={bagFilter} items={filteredBag} equipped={equippedUidSet}>
+              {(item) => {
                 const isEquipped = equippedUidSet.has(item.uid);
                 const cDef = item.kind === 'consumable' ? CONSUMABLE_MAP[item.refId] : undefined;
                 const oDef = item.kind === 'outfit' ? OUTFIT_MAP[item.refId] : undefined;
@@ -371,7 +375,9 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
                       )}
                     </div>
 
+                    {!isEquipped && <EquipComparison item={item} state={state} stats={stats} />}
                     <div className="bag-item-actions">
+                      {!isEquipped && <button type="button" className="action-btn" onClick={() => onQuickSynth(item.uid)}>快速合成</button>}
                       {(item.kind === 'outfit' || item.kind === 'equip' || item.kind === 'pet') && !isEquipped && (
                         <button
                           type="button"
@@ -416,16 +422,16 @@ export const CharacterAndForgePanel: React.FC<CharacterAndForgePanelProps> = ({
                         <button
                           type="button"
                           className="action-btn subtle"
-                          onClick={() => onSellItem(item)}
+                          onClick={() => { if (window.confirm(`出售一件【${item.name}】获得 ${item.synthValue * 18} 石子？`)) onSellItem(item); }}
                         >
-                          出售
+                          出售一件 · {item.synthValue * 18} 石子
                         </button>
                       )}
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              }}
+            </InventoryGrid>
           </div>
         )}
 

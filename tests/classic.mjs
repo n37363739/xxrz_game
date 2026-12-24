@@ -6,7 +6,7 @@ const load = path => server.ssrLoadModule('/src/' + path + '.ts');
 try {
   const { createInitialGameState, migrateClassicSave, saveGameToLocal, loadGameFromLocal } = await load('engine/saveSystem');
   const { openArenaJar } = await load('engine/arenaJar');
-  const { getSynthesisPreview, consumeSynthesisMaterials, computePlayerStats } = await load('engine/statsAndSynth');
+  const { canUseMaterials, getSynthesisPreview, consumeSynthesisMaterials, computePlayerStats } = await load('engine/statsAndSynth');
   const { generateEquipment, createOutfitItem, createConsumableItem } = await load('data/itemsAndPets');
   const { OUTFIT_MAP } = await load('data/outfits');
   const world = await load('data/worlds');
@@ -54,6 +54,14 @@ try {
   }
   const card = createConsumableItem('anon_card', 3);
   assert.equal(consumeSynthesisMaterials([card], Array(3).fill(card.uid), false)[0].count, 1);
+  const pair = createConsumableItem('anon_card', 2);
+  const material = createOutfitItem('little_jun');
+  const bag = { ...state, inventory: [...state.inventory, pair, material] };
+  assert.ok(canUseMaterials(bag, [material.uid, pair.uid, pair.uid]));
+  assert.ok(!canUseMaterials(bag, [pair.uid, pair.uid, pair.uid]));
+  for (const uid of [state.equippedOutfitUid, state.equippedPetUid, state.equippedGear.weapon, 'missing']) {
+    assert.ok(!canUseMaterials(bag, [uid, pair.uid, pair.uid]));
+  }
   const enemies = [...world.ARENA_RIVALS.map(r => r.enemy), ...world.WORLD_BOSSES.map(b => b.enemy),
     ...world.WORLD_ZONES.flatMap(z => z.monsters), ...world.VALHALLA_STAGES.flatMap(s => s.waves.flat()),
     ...Array.from({ length: 170 }, (_, i) => world.getLasNochesEnemy(i + 1))];
