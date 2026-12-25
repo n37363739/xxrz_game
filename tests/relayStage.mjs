@@ -28,6 +28,13 @@ const server = await createServer({
       return code.replace(/import React, (\{[^}]+\}) from 'react';/, 'const $1 = globalThis.stageHooks;')
         .replace('performance.now()', '0')
         .replace('import { drawImpact }', 'import { drawImpact as paintImpact }')
+        .replace('ChibiAvatar, drawChibiFighterCanvas', 'ChibiAvatar, drawChibiFighterCanvas as paintFighter')
+        + `
+function drawChibiFighterCanvas(...args) {
+          const [, , , , facingRight, , options] = args;
+          if (options.isHit) globalThis.stageHooks.hits.push(facingRight ? 'left' : 'right');
+          paintFighter(...args);
+        }`
         + '\nfunction drawImpact(...args) { globalThis.stageHooks.impacts++; paintImpact(...args); }';
     },
   }],
@@ -37,6 +44,7 @@ try {
   const { BattleStage } = await server.ssrLoadModule('/src/components/BattleStage.tsx');
   const { buildEnemyFighter } = await server.ssrLoadModule('/src/engine/battleEngine.ts');
   const { getLasNochesEnemy } = await server.ssrLoadModule('/src/data/worlds.ts');
+  globalThis.stageHooks.hits = [];
   Math.random = () => 0;
   for (const side of ['left', 'right']) {
     const team = teamSide => {
@@ -101,6 +109,36 @@ try {
     }
   }
   console.log('Clay hit, dodge and follow-up passed');
+
+  // First action begins at frame 38. Each contact starts its own 12-frame
+  // reaction, even when another event for the same target is already queued.
+  for (const side of ['left', 'right']) {
+    for (const [skill, rolls, first, last] of [
+      ['gale_palm', [0, 0, .99, .99, 0, 0], 45, 62], // slash, wind
+      ['gale_palm', [0, 0, .99, .99, 0, .99], 45, 56], // slash, wind misses
+      ['detonating_clay', [0, 0, 0, .99, .99, 0], 38, 56], // clay, slash
+    ]) {
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 50000, maxHp: 50000, chakra: 100, hit: 0, dodge: 0, petId: null,
+        speed: team === side ? 8 : 1, skills: team === side ? [skill] : [],
+      });
+      Math.random = () => rolls.shift() ?? .99;
+      const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+      BattleStage({ title: skill, bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      const target = side === 'left' ? 'right' : 'left';
+      const frames = [];
+      for (let frame = 1; frame <= 63; frame++) {
+        globalThis.stageHooks.hits = [];
+        nextFrame(frame * 1000 / 60);
+        if (globalThis.stageHooks.hits.includes(target)) frames.push(frame);
+      }
+      assert.deepEqual(frames, Array.from({ length: last - first + 1 }, (_, i) => first + i), side + ' ' + skill);
+    }
+  }
+  console.log('Multi-hit reactions passed in both directions');
 } finally {
   Math.random = random;
   await server.close();

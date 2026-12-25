@@ -134,6 +134,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     const sess = session;
     setPaused(false);
     animStateRef.current.pending = [];
+    animStateRef.current.leftHitTimer = animStateRef.current.rightHitTimer = 0;
     animStateRef.current.leftDodge = animStateRef.current.rightDodge = 9;
     animStateRef.current.leftDash = animStateRef.current.rightDash = 18;
     animStateRef.current.popups = [];
@@ -154,6 +155,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     const sess = session;
     while (anim.pending.length && anim.pending[0].due <= anim.clock.frame) {
       const { events, last } = anim.pending.shift()!;
+      // A later combo hit must not suppress the reaction to an earlier one.
+      for (const event of events) {
+        if (event.type === 'damage') anim[`${event.targetSide}HitTimer`] = 12;
+      }
       if (events.length) {
         setLogs(prev => [...prev, ...events.map(e => e.logText)].slice(-55));
       }
@@ -240,11 +245,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (ev.actorSide === 'left') anim.leftDash = 0;
         else anim.rightDash = 0;
       }
-      if (hit) {
-        if (ev.targetSide === 'left') anim.leftHitTimer = 12 + delay;
-        else anim.rightHitTimer = 12 + delay;
-      }
-
       const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
       if (ev.vfx && (!missed || projectile)) {
         anim.vfxs.push({
@@ -354,7 +354,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         // 2. Draw Left & Right Chibi Fighters + Pets
         drawChibiFighterCanvas(ctx, leftX, floorY, sess.left.outfitId, true, elapsed, {
           isAttacking: anim.leftDash < 12,
-          isHit: anim.leftHitTimer > 0 && anim.leftHitTimer <= 12,
+          isHit: anim.leftHitTimer > 0,
           isFrozen: sess.left.status.frozenTurns > 0,
           isSubLog: anim.leftSubLogTimer > 0,
           petEmoji: sess.left.petId ? PET_MAP[sess.left.petId]?.emoji : undefined,
@@ -363,7 +363,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
         drawChibiFighterCanvas(ctx, rightX, floorY, sess.right.outfitId, false, elapsed, {
           isAttacking: anim.rightDash < 12,
-          isHit: anim.rightHitTimer > 0 && anim.rightHitTimer <= 12,
+          isHit: anim.rightHitTimer > 0,
           isFrozen: sess.right.status.frozenTurns > 0,
           isSubLog: anim.rightSubLogTimer > 0,
           petEmoji: sess.right.petId ? PET_MAP[sess.right.petId]?.emoji : undefined,
