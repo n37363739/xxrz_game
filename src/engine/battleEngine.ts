@@ -1234,36 +1234,47 @@ export class LiveBattleSession {
           });
         } else {
           const res = rollAttackDamage(actor, defender, sk.damageMult ?? 0.9, { isFiveElement: true });
-          if (res.hit) {
-            if (sk.id === 'earth_prison') {
-              const steal = Math.min(defender.chakra, Math.round(defender.maxChakra * 0.12));
-              if (!defender.infiniteChakra) defender.chakra -= steal;
-              actor.chakra = Math.min(actor.maxChakra, actor.chakra + steal);
-            } else if (sk.id === 'puppet') {
-              defender.status.poisonTurns = 3;
-            } else if (sk.id === 'thunderfall' && Math.random() < 0.5) {
-              defender.status.paralyzeTurns = 1;
-            } else if (sk.id === 'gale_palm') {
-              actor.atb = Math.min(100, actor.atb + 15);
-            }
-
+          const vfx = schoolToVfx(sk.school);
+          this.pushEvent({
+            actorSide: actor.side,
+            targetSide: actor.side,
+            type: 'skill_banner',
+            skillId: sk.id,
+            skillName: sk.name,
+            floatingText: `${sk.name}追击`,
+            floatingColor: '#81c784',
+            logText: `➕ 【${actor.name}】发动【${sk.name}】追击！`,
+          });
+          if (!res.hit) {
             this.pushEvent({
               actorSide: actor.side,
               targetSide: defender.side,
-              type: 'skill_banner',
-              skillId: sk.id,
-              skillName: sk.name,
-              vfx: schoolToVfx(sk.school),
-              value: res.dmg,
-              floatingText: `${sk.name}追击 -${res.dmg}`,
-              floatingColor: '#81c784',
-              logText: `➕ 追击连招！【${actor.name}】衔接【${sk.name}】再创 ${res.dmg} 伤害！`,
+              type: 'dodge',
+              vfx,
+              floatingText: '闪避 MISS!',
+              floatingColor: '#80cbc4',
+              logText: `💨 【${defender.name}】闪避了【${sk.name}】的追击！`,
             });
-            this.applyDamageWithReactions(actor, defender, res.dmg, sk.name, schoolToVfx(sk.school), {
-              doesNotBreakFreeze: sk.id === 'puppet',
-            });
-            if (pairEnded()) return;
+            continue;
           }
+
+          if (sk.id === 'earth_prison') {
+            const steal = Math.min(defender.chakra, Math.round(defender.maxChakra * 0.12));
+            if (!defender.infiniteChakra) defender.chakra -= steal;
+            actor.chakra = Math.min(actor.maxChakra, actor.chakra + steal);
+          } else if (sk.id === 'puppet') {
+            defender.status.poisonTurns = 3;
+          } else if (sk.id === 'thunderfall' && Math.random() < 0.5) {
+            defender.status.paralyzeTurns = 1;
+          } else if (sk.id === 'gale_palm') {
+            actor.atb = Math.min(100, actor.atb + 15);
+          }
+          this.applyDamageWithReactions(actor, defender, res.dmg, sk.name, vfx, {
+            isCrit: res.isCrit,
+            isBlocked: res.isBlocked,
+            doesNotBreakFreeze: sk.id === 'puppet',
+          });
+          if (pairEnded()) return;
         }
       }
     }

@@ -73,6 +73,39 @@ try {
       }
     }
 
+    // Follow-up casts must not announce damage before hit/defense resolution.
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      for (const skill of ['gale_palm', 'earth_prison', 'thunderfall', 'puppet']) {
+        for (const hit of [true, false]) {
+          const make = team => ({
+            ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+            speed: team === side ? 8 : 1, hp: 5000, maxHp: 5000, chakra: 100,
+            hit: 0, dodge: 0, skills: team === side ? [skill] : [], petId: null,
+          });
+          const duel = new LiveBattleSession([make('left')], [make('right')]);
+          duel.stepTick();
+          // Basic hit, damage, crit, block, follow-up activation, follow-up accuracy.
+          const rolls = [0, 0, 0.99, 0.99, 0, hit ? 0 : 0.999];
+          Math.random = () => rolls.shift() ?? 0.99;
+          const events = duel.stepTick();
+          const [basic, cast, result] = events;
+          const where = side + ' ' + skill + ' hit=' + hit;
+          assert.equal(events.length, 3, where);
+          assert.equal(basic.type, 'damage', where);
+          assert.equal(cast.skillId, skill, where);
+          assert.equal(cast.vfx, undefined, where);
+          assert.equal(cast.value, undefined, where);
+          assert.doesNotMatch(cast.floatingText, /-\d+/, where);
+          assert.equal(result.type, hit ? 'damage' : 'dodge', where);
+          assert.equal(result.targetSide, other, where);
+          assert.ok(result.vfx, where);
+          assert.equal(duel[other].hp, 5000 - basic.value - (hit ? result.value : 0), where);
+          if (!hit) assert.match(result.floatingText, /MISS/, where);
+        }
+      }
+    }
+
     // A replacement starts a new pairing. Never continue a combo against the retired fighter.
     Math.random = () => 0;
     for (const side of ['left', 'right']) {
