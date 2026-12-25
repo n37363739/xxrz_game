@@ -60,6 +60,16 @@ try {
         assert.equal(contactFrames(events).at(-1), delay);
         assert.deepEqual([battle.left.hp, battle.right.hp], [100, 100]);
         assert.ok(!events.some(e => e.type === 'damage'));
+        assert.deepEqual(events.filter(e => e.vfx === vfx).map(e => e.type), ['dodge']);
+
+        // A cast announces the skill. Only the hit creates the attack effect.
+        const duel = new LiveBattleSession([fighter('left')], [fighter('right')]);
+        duel.stepTick();
+        rolls.push(...(skill ? [0, 0] : [0]));
+        const hits = duel.stepTick();
+        if (skill) assert.ok(hits.some(e => e.type === 'skill_banner' && e.skillId === skill));
+        assert.deepEqual(hits.filter(e => e.vfx === vfx).map(e => e.type), ['damage']);
+        assert.equal(contactFrames(hits)[hits.findIndex(e => e.type === 'damage')], delay);
       }
     }
   } finally {

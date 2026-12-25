@@ -227,10 +227,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         else anim.rightHitTimer = 12 + delay;
       }
 
-      // A missed cast still has a banner, but only its dodge event owns the projectile.
-      const missedCast = ev.type === 'skill_banner' && newEvents[index + 1]?.type === 'dodge';
       const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
-      if (ev.vfx && !missedCast && (!missed || projectile)) {
+      if (ev.vfx && (!missed || projectile)) {
         anim.vfxs.push({
           id: anim.nextId++,
           type: ev.vfx,

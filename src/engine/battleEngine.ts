@@ -1024,7 +1024,7 @@ export class LiveBattleSession {
         type: 'skill_banner',
         skillId: chosenActive.id,
         skillName: chosenActive.name,
-        vfx,
+        // Damage, dodge or defense owns the effect. A cast only announces the skill.
         floatingText: chosenActive.name,
         floatingColor: '#ffe082',
         logText: `✨ 【${actor.name}】结印释放【${chosenActive.name}】！`,
