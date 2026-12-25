@@ -771,6 +771,20 @@ export class LiveBattleSession {
       return;
     }
 
+    let triggeredQuickstep = false;
+    const finishAction = () => {
+      this.decrementEndTurnBuffs(actor);
+      if (triggeredQuickstep) actor.atb = Math.min(100, actor.atb + 85);
+    };
+    // A relay invalidates this turn's fighter references. Finish the surviving
+    // actor's action once, but never send more attacks to a retired target.
+    const pairEnded = () => {
+      if (this.finished) return true;
+      if (this.startedPair) return false;
+      if (actor.hp > 0) finishAction();
+      return true;
+    };
+
     // Tick down cooldowns
     Object.keys(actor.cooldowns).forEach((k) => {
       if (actor.cooldowns[k] > 0) actor.cooldowns[k]--;
@@ -869,7 +883,7 @@ export class LiveBattleSession {
           this.applyDamageWithReactions(defender, actor, res.dmg, intr.name, 'water', {
             isCrit: res.isCrit,
           });
-          if (this.finished) return;
+          if (pairEnded()) return;
         }
       }
     }
@@ -905,7 +919,6 @@ export class LiveBattleSession {
     }
 
     // 2. Self `before_turn` skills (Bloodboil, Detonating Clay, Quickstep, Safety Net, Tailed Beast Heart)
-    let triggeredQuickstep = false;
     const beforeSkills = actor.skills
       .map((id) => SKILL_MAP[id])
       .filter((s): s is SkillDef => Boolean(s && s.trigger === 'before_turn'));
@@ -994,7 +1007,7 @@ export class LiveBattleSession {
             isBlocked: res.isBlocked,
             doesNotBreakFreeze: true,
           });
-          if (this.finished) return;
+          if (pairEnded()) return;
         }
       }
     }
@@ -1069,7 +1082,7 @@ export class LiveBattleSession {
             noReflect: chosenActive.id === 'fireball', // Fireball ignores counter/rebound!
             doesNotBreakFreeze: chosenActive.id === 'bomb' || chosenActive.id === 'crystal_blade',
           });
-          if (this.finished) return;
+          if (pairEnded()) return;
 
           // Additional on-hit skill effects
           if (chosenActive.id === 'crystal_blade' && dealt > 0) {
@@ -1169,7 +1182,7 @@ export class LiveBattleSession {
           isCrit: res.isCrit,
           isBlocked: res.isBlocked,
         });
-        if (this.finished) return;
+        if (pairEnded()) return;
       }
     }
 
@@ -1240,6 +1253,7 @@ export class LiveBattleSession {
             this.applyDamageWithReactions(actor, defender, res.dmg, sk.name, schoolToVfx(sk.school), {
               doesNotBreakFreeze: sk.id === 'puppet',
             });
+            if (pairEnded()) return;
           }
         }
       }
@@ -1285,16 +1299,12 @@ export class LiveBattleSession {
             floatingColor: '#ffcc80',
             logText: `${pet.emoji} 灵宠【${pet.name}】扑击释放【${pet.aidSkillName}】，轰出 ${pDmg} 点伤害！`,
           });
-          if (this.checkDeathAndRelay()) return;
+          if (this.checkDeathAndRelay() && pairEnded()) return;
         }
       }
     }
 
-    this.decrementEndTurnBuffs(actor);
-
-    if (triggeredQuickstep) {
-      actor.atb = Math.min(100, actor.atb + 85);
-    }
+    finishAction();
   }
 
   private decrementEndTurnBuffs(actor: BattleFighter) {

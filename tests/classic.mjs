@@ -72,6 +72,49 @@ try {
         assert.equal(contactFrames(hits)[hits.findIndex(e => e.type === 'damage')], delay);
       }
     }
+
+    // A replacement starts a new pairing. Never continue a combo against the retired fighter.
+    Math.random = () => 0;
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      const fight = (hp, skills) => {
+        const make = (team, health) => ({
+          ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+          hp: health, maxHp: health, chakra: 100, maxChakra: 100,
+          speed: team === side ? 8 : 1, minAtk: 500, maxAtk: 500,
+          skills: team === side ? skills : [], petId: team === side ? 'vulture_pet' : null,
+        });
+        const team = t => t === side ? [make(t, 5000)] : [make(t, hp), make(t, 5000)];
+        const duel = new LiveBattleSession(team('left'), team('right'));
+        duel.stepTick();
+        duel[side].status.mistTurns = 2;
+        return { duel, events: duel.stepTick() };
+      };
+      for (const skills of [['gale_palm'], ['lotus', 'gale_palm'], ['detonating_clay', 'gale_palm']]) {
+        const { duel, events } = fight(1, skills);
+        assert.deepEqual(events.slice(-2).map(e => e.type), ['ko', 'relay']);
+        assert.equal(events.at(-1).targetSide, other);
+        assert.equal(duel[other].hp, 5000);
+        assert.equal(duel[side].cooldowns.gale_palm, undefined);
+        assert.equal(duel[side].status.mistTurns, 1);
+        assert.equal(duel.finished, false);
+        assert.deepEqual(duel.stepTick(), []); // new pair's opening tick
+        assert.ok(duel.stepTick().some(e => e.type === 'damage'));
+      }
+      const quick = fight(1, ['quickstep', 'gale_palm']);
+      assert.equal(quick.duel[side].atb, 97); // 112 - 100 + 85
+      const { events } = fight(5000, ['gale_palm']);
+      assert.ok(events.some(e => e.skillId === 'gale_palm'));
+      assert.ok(events.some(e => e.vfx === 'pet'));
+      const firstDamage = events.find(e => e.type === 'damage').value;
+      const petKill = fight(firstDamage + 1, []);
+      assert.equal(petKill.events.at(-1).type, 'relay');
+      assert.equal(petKill.duel[side].status.mistTurns, 1);
+      const combo = fight(firstDamage + 1, ['gale_palm']);
+      assert.ok(combo.events.some(e => e.skillId === 'gale_palm'));
+      assert.equal(combo.events.at(-1).type, 'relay');
+      assert.ok(!combo.events.some(e => e.vfx === 'pet'));
+    }
   } finally {
     Math.random = random;
   }
