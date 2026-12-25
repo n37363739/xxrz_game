@@ -284,16 +284,57 @@ export interface EnemyTemplate {
   isBoss?: boolean;
 }
 
+export interface ValhallaStronghold {
+  index: number;
+  name: string;
+  levelRange: string;
+  xPct: number;
+  yPct: number;
+  enemies: EnemyTemplate[];
+}
+
 export interface ValhallaStage {
   id: string;
   name: string;
+  shortName?: string;
   levelReq: number;
   bg: SceneBgKey;
+  hubPos?: { xPct: number; yPct: number };
   desc: string;
+  bossName?: string;
+  expReward?: number;
   waves: EnemyTemplate[][];
+  strongholds?: ValhallaStronghold[];
   setDropName: string;
   setId: string;
   stoneReward: number;
+}
+
+export type ActiveSceneId =
+  | 'angel_city'
+  | 'fire_village'
+  | 'wind_village'
+  | 'water_village'
+  | 'lightning_village'
+  | 'earth_village'
+  | 'demon_city'
+  | 'valhalla_hub'
+  | 'las_noches_exterior'
+  | 'field_zone';
+
+export interface HallTrainingSession {
+  startedAt: number;
+  durationHours: number;
+  enhanced: boolean;
+  expReward: number;
+}
+
+export interface ConsignedListing {
+  id: string;
+  item: InventoryItem;
+  priceStones: number;
+  priceGold: number;
+  listedAt: number;
 }
 
 // Authentic PN1 Slave/Apprentice Capture system (竞技场手下败将抓捕互动)
@@ -353,18 +394,25 @@ export interface GameState {
   wardrobe: InventoryItem[];
 
   // Progression & PN1 Modes
+  activeScene?: ActiveSceneId;       // 当前所处主场景（天使城/五大忍村/恶魔城/英灵殿/虚夜宫外圈/野外地图）
   currentZoneId: string;
   afkStartedAt: number | null;
   lastSavedAt: number;
-  lasNochesFloor: number;      // 恶魔城/虚夜宫最高层数 (0 ~ 170)
-  fauxBodies: number;          // 虚夜宫替身义骸数量
-  arenaRank: number;           // 竞技场排名 #1 ~ #30
-  arenaPoints: number;         // 军阶积分（学前班→小学→初中→高中→博士）
-  arenaWinStreak: number;      // 连胜次数
-  arenaDefeatedIds: string[];  // 本轮竞技场已击败盖章对手
-  servants: CapturedServant[]; // 奴隶/手下栏（最多3名）
+  lasNochesFloor: number;            // 恶魔城/虚夜宫历史最高层数 (0 ~ 150)
+  lasNochesActiveFloor?: number;     // 当前轮次虚夜宫已闯到的层数 (0 = 未进入)
+  lasNochesPendingExp?: number;      // 当前轮次虚夜宫累积待领经验池
+  fauxBodies: number;                // 虚夜宫替身义骸数量
+  valhallaDailyLeft?: number;        // 英灵殿每日剩余进入次数 (默认 3)
+  hallTraining?: HallTrainingSession | null; // 主城训练大厅离线修炼
+  consignedItems?: ConsignedListing[];       // 交易市场我的寄售
+  tournamentWins?: number;           // 世界比武大会夺冠次数
+  arenaRank: number;                 // 竞技场排名 #1 ~ #30
+  arenaPoints: number;               // 军阶积分（学前班→小学→初中→高中→博士）
+  arenaWinStreak: number;            // 连胜次数
+  arenaDefeatedIds: string[];        // 本轮竞技场已击败盖章对手
+  servants: CapturedServant[];       // 奴隶/手下栏（最多3名）
   defeatedBossIds: string[];
-  collectedOutfitIds: string[]; // 外套录图鉴收集
+  collectedOutfitIds: string[];      // 外套录图鉴收集
 
   // Ninja Log & Quests
   questCounters: QuestCounters;

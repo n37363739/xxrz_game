@@ -17,7 +17,11 @@ export type GameWindowId =
   | 'jars'
   | 'slaves'
   | 'codex'
-  | 'quests';
+  | 'quests'
+  | 'training'
+  | 'market'
+  | 'tournament'
+  | 'rankings';
 
 export interface QuestDef {
   id: string;

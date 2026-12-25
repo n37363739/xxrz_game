@@ -229,6 +229,18 @@ export const GEM_MAP: Record<string, GemDef> = Object.fromEntries(GEMS.map((g) =
 // ================= 原版 2011 道具、药水、食物套餐与合成催化物 =================
 export const CONSUMABLES: ConsumableDef[] = [
   {
+    id: 'boss_permit',
+    name: '恶魔讨伐证',
+    category: 'ticket',
+    rarity: 'orange',
+    synthValue: 26,
+    desc: '2011原版野外BOSS通行证：野外探索翻牌获得，可在野外实景地图直接挑战强大的【场景BOSS】赢取橙装与金子！',
+    priceStones: 1200,
+    priceCoupons: 25,
+    spriteKey: 'itm_boss_permit',
+    iconType: 'jar_ticket',
+  },
+  {
     id: 'anon_card',
     name: '匿名名片',
     category: 'material',

@@ -6,7 +6,7 @@ import {
   generateEquipment,
 } from '../data/itemsAndPets';
 import { SKILLS } from '../data/skills';
-import { WORLD_ZONES } from '../data/worlds';
+import { WORLD_ZONES, villageToSceneId } from '../data/worlds';
 import type { EquipQuality, GameState, InventoryItem, SkillSchool, VillageId } from '../types/game';
 import { expForNextLevel } from './statsAndSynth';
 
@@ -45,6 +45,7 @@ export function createInitialGameState(
     spare1sA,
     spare2sA,
     unidMistery,
+    createConsumableItem('boss_permit', 1), // 2011原版野外挑战场景BOSS通行证
     createConsumableItem('anon_card', 2), // 30宠 + 名片×2 = 100% 食腐秃鹰！
     createConsumableItem('watermelon', 2), // 经典大西瓜催化物
     createConsumableItem('red_chili', 1),  // 辣椒 + 装备×2 = 经验之印
@@ -103,11 +104,18 @@ export function createInitialGameState(
     schoolMasteryLevels: mastery,
     inventory,
     wardrobe: [],
+    activeScene: villageToSceneId(village),
     currentZoneId: 'whispering_forest',
     afkStartedAt: null,
     lastSavedAt: Date.now(),
     lasNochesFloor: 0,
+    lasNochesActiveFloor: 0,
+    lasNochesPendingExp: 0,
     fauxBodies: 2,
+    valhallaDailyLeft: 3,
+    hallTraining: null,
+    consignedItems: [],
+    tournamentWins: 0,
     arenaRank: 13,
     arenaPoints: 52, // 小学四年级 (小四)
     arenaWinStreak: 0,
@@ -199,7 +207,7 @@ export function loadGameFromLocal(slot: number): GameState {
       return fresh;
     }
     const parsed = JSON.parse(raw) as Partial<GameState>;
-    const fallback = createInitialGameState(slot);
+    const fallback = createInitialGameState(slot, parsed.playerName ?? '木叶新星', parsed.village ?? '火之村');
     // Migrate any legacy 'cloak' items/equippedGear seamlessly to 'ring'
     const migratedInv = Array.isArray(parsed.inventory)
       ? parsed.inventory.map((it) => (it.slot === 'cloak' ? { ...it, slot: 'ring' as const } : it))
@@ -213,9 +221,16 @@ export function loadGameFromLocal(slot: number): GameState {
       ...fallback,
       ...parsed,
       slotIndex: slot,
+      activeScene: parsed.activeScene ?? villageToSceneId(parsed.village ?? '火之村'),
       inventory: migratedInv,
       wardrobe: Array.isArray(parsed.wardrobe) ? parsed.wardrobe : [],
       fauxBodies: typeof parsed.fauxBodies === 'number' ? parsed.fauxBodies : 2,
+      lasNochesActiveFloor: typeof parsed.lasNochesActiveFloor === 'number' ? parsed.lasNochesActiveFloor : 0,
+      lasNochesPendingExp: typeof parsed.lasNochesPendingExp === 'number' ? parsed.lasNochesPendingExp : 0,
+      valhallaDailyLeft: typeof parsed.valhallaDailyLeft === 'number' ? parsed.valhallaDailyLeft : 3,
+      hallTraining: parsed.hallTraining ?? null,
+      consignedItems: Array.isArray(parsed.consignedItems) ? parsed.consignedItems : [],
+      tournamentWins: typeof parsed.tournamentWins === 'number' ? parsed.tournamentWins : 0,
       arenaDefeatedIds: Array.isArray(parsed.arenaDefeatedIds) ? parsed.arenaDefeatedIds : [],
       equippedGear: migratedGear,
       questCounters: {

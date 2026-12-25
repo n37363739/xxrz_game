@@ -698,19 +698,19 @@ button:disabled {
 .pn1-z6-btn-stack {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 5px;
+  gap: 3px;
+  padding: 4px 5px;
 }
 
 .pn1-z6-nav-btn {
-  height: 23px;
-  padding: 0 4px;
+  height: 22px;
+  padding: 0 3px;
   border-radius: 3px;
   border: 1px solid #c99e4c;
   background: linear-gradient(180deg, #f5e5a4 0%, #d4ba68 100%);
   color: #362106;
   font-weight: 800;
-  font-size: 11px;
+  font-size: 10.8px;
 }
 .pn1-z6-nav-btn:hover {
   background: linear-gradient(180deg, #fff3bf 0%, #e4ca77 100%);
@@ -718,7 +718,7 @@ button:disabled {
 
 .pn1-zone7-tasknav {
   position: absolute;
-  top: 244px;
+  top: 260px;
   right: 8px;
   width: 184px;
   z-index: 28;
@@ -4361,3 +4361,431 @@ button:disabled {
   background: linear-gradient(180deg, #e64d2e 0%, #911c08 100%);
   color: #fff;
 }
+
+/* ==========================================================================
+   2011 PN1 FIELD MONSTER TOP STRIP, VALHALLA MULTI-NODE TACTICAL MAP,
+   TRADING MARKET TABLE & 16-STRONG WORLD TOURNAMENT BRACKET
+   ========================================================================== */
+
+.pn1-red-battle-btn.xs,
+.pn1-bronze-btn.small,
+.pn1-red-battle-btn.small {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 3px;
+}
+.pn1-red-battle-btn.xs {
+  height: 19px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+/* Top Monster Portrait Bar in Live Field Scenes & Las Noches Exterior */
+.pn1-field-top-monster-bar {
+  position: absolute;
+  top: 32px;
+  left: 280px;
+  right: 204px;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(30, 34, 44, 0.93) 0%, rgba(18, 20, 27, 0.95) 100%);
+  border: 1.5px solid #c99d42;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+}
+
+.pn1-field-top-monster-bar.las-noches-strip {
+  border-color: #8ab4f8;
+  background: linear-gradient(180deg, rgba(17, 25, 43, 0.94) 0%, rgba(10, 15, 28, 0.95) 100%);
+}
+
+.pn1-field-zone-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 132px;
+}
+.pn1-field-zone-badge strong {
+  color: #ffe285;
+  font-size: 12px;
+  text-shadow: 0 1px 2px #000;
+}
+.pn1-field-zone-badge span {
+  color: #cad3e3;
+  font-size: 10.5px;
+}
+
+.pn1-field-monster-cards {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.pn1-field-mon-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(54, 38, 14, 0.85);
+  border: 1px solid #96722c;
+}
+.pn1-field-mon-chip.boss {
+  background: linear-gradient(180deg, rgba(97, 22, 14, 0.92) 0%, rgba(54, 10, 7, 0.94) 100%);
+  border-color: #ff9c59;
+  box-shadow: 0 0 8px rgba(255, 110, 48, 0.35);
+}
+
+.pn1-field-mon-face {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 3px;
+  background: #23190c;
+  border: 1px solid #b88e3b;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.pn1-field-mon-face em {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  padding: 0 3px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #ffe27a;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 9.5px;
+  border-radius: 2px;
+}
+
+.pn1-field-mon-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pn1-field-mon-meta strong {
+  color: #fff2cc;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.pn1-field-mon-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Valhalla Multi-Stronghold Tactical Map (1:1 xt_img09.jpg) */
+.pn1-tactical-board-canvas {
+  position: relative;
+  width: 100%;
+  height: 382px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 2px solid #8c6e2f;
+  background: #142018;
+}
+
+.pn1-tactical-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pn1-tactical-node-wrap {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 5;
+}
+.pn1-tactical-node-wrap.active {
+  z-index: 9;
+}
+
+.pn1-tactical-callout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(18, 22, 30, 0.92);
+  border: 1.5px solid #bfa054;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.72);
+  white-space: nowrap;
+}
+.pn1-tactical-node-wrap.active .pn1-tactical-callout {
+  border-color: #7dff6b;
+  box-shadow: 0 0 14px rgba(102, 255, 89, 0.45), 0 4px 12px rgba(0, 0, 0, 0.8);
+}
+
+.pn1-tactical-callout-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 10.5px;
+  color: #dce3f0;
+}
+.pn1-tactical-callout-text strong {
+  color: #ffe285;
+  font-size: 11.5px;
+}
+
+.pn1-tactical-callout-face {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  border: 1px solid #d4ab50;
+  background: #222938;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.pn1-crossed-swords-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 2px solid #8c96a8;
+  background: radial-gradient(circle, #3d4657 0%, #1d222b 100%);
+  color: #abb5c7;
+  font-size: 20px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.7);
+}
+.pn1-crossed-swords-btn.active {
+  border-color: #b7ff9e;
+  background: radial-gradient(circle, #46d92b 0%, #166e08 100%);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(84, 255, 64, 0.85), 0 3px 10px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  animation: pn1PulseSword 1.3s ease-in-out infinite alternate;
+}
+.pn1-crossed-swords-btn.cleared {
+  border-color: #93e884;
+  background: radial-gradient(circle, #2a7d2e 0%, #133b15 100%);
+  color: #b9ffb0;
+}
+
+@keyframes pn1PulseSword {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.12);
+  }
+}
+
+.pn1-tactical-party-bar {
+  padding: 7px 10px;
+  background: var(--pn1-cream-bg, #f5e7ad);
+  border-top: 2px solid #967734;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pn1-tactical-party-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #3d2807;
+}
+.pn1-tactical-party-title span {
+  color: #1f6e10;
+  font-weight: 700;
+}
+
+.pn1-tactical-party-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.pn1-tactical-member-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #fdf3c7;
+  border: 1px solid #b59548;
+}
+.pn1-tactical-member-card.dead {
+  opacity: 0.55;
+  filter: grayscale(0.8);
+}
+
+.pn1-party-order-tag {
+  position: absolute;
+  top: -6px;
+  left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: #6e420c;
+  color: #ffe89e;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.pn1-tactical-member-bars {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.pn1-tactical-member-bars strong {
+  font-size: 11.5px;
+  color: #2e1c04;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pn1-mini-bar {
+  position: relative;
+  height: 12px;
+  border-radius: 2px;
+  background: #2b2113;
+  overflow: hidden;
+}
+.pn1-mini-bar i {
+  display: block;
+  height: 100%;
+}
+.pn1-mini-bar.hp i {
+  background: linear-gradient(180deg, #ff5f45 0%, #b81d09 100%);
+}
+.pn1-mini-bar.ck i {
+  background: linear-gradient(180deg, #4da3ff 0%, #1157b8 100%);
+}
+.pn1-mini-bar span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-shadow: 0 1px 1px #000;
+}
+
+/* Trading Market & Rankings Table (d07_img28.jpg & manual_虚夜宫排行_0.jpg) */
+.pn1-market-table {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #b39447;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #fcf1c2;
+}
+
+.pn1-market-thead,
+.pn1-market-trow {
+  display: grid;
+  grid-template-columns: 1.9fr 1fr 0.9fr 0.85fr 0.8fr 1.1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
+.pn1-market-thead {
+  background: linear-gradient(180deg, #c7a654 0%, #9e7b2b 100%);
+  color: #261602;
+  font-weight: 900;
+}
+
+.pn1-market-trow {
+  border-top: 1px solid #dec983;
+  color: #2f1e05;
+}
+.pn1-market-trow:nth-child(even) {
+  background: #f6e6a6;
+}
+
+.pn1-market-item-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* World Tournament 16-Strong Bracket (xt_img12.jpg) */
+.pn1-tourney-bracket-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1.1fr 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.pn1-bracket-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 6px;
+}
+
+.pn1-bracket-box {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #fcf1c2;
+  border: 1px solid #b5964a;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #3b2606;
+}
+.pn1-bracket-box small {
+  color: #7d5b20;
+  font-weight: 800;
+}
+.pn1-bracket-box.active {
+  border-color: #d96b16;
+  background: #ffe7a3;
+  box-shadow: inset 0 0 0 1px rgba(217, 107, 22, 0.3);
+}
+.pn1-bracket-box.final {
+  border-width: 2px;
+  border-color: #c98818;
+}
+
+.pn1-champion-seal-card {
+  padding: 8px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #422c0c 0%, #241604 100%);
+  border: 2px solid #e6ba53;
+  color: #ffe89e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.pn1-champion-header {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #e84e27 0%, #991a06 100%);
+  border: 1px solid #ffc099;
+  color: #fff5d6;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+

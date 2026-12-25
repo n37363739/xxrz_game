@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { SCENE_BACKGROUNDS } from '../assets/spriteRegistry';
+import React, { useEffect, useState } from 'react';
+import { ITEM_SPRITES, SCENE_BACKGROUNDS } from '../assets/spriteRegistry';
+import { EQUIP_SETS } from '../data/itemsAndPets';
 import {
   ARENA_RIVALS,
   VALHALLA_COMPANIONS,
@@ -9,14 +10,21 @@ import {
   getLasNochesEnemy,
   makeEnemy,
 } from '../data/worlds';
+import type { BattleFighter } from '../engine/battleEngine';
 import { sfx } from '../engine/soundEngine';
-import type { EnemyTemplate, GameState, InventoryItem, ValhallaStage } from '../types/game';
-import { RARITY_COLOR_HEX } from './CharacterAndForgePanel';
+import type {
+  ActiveSceneId,
+  EnemyTemplate,
+  GameState,
+  InventoryItem,
+  ValhallaStage,
+} from '../types/game';
 import { ChibiAvatar } from './ChibiAvatar';
 import {
   CurrencyIcon,
   ExploreCardBackArt,
   ItemSpriteCell,
+  RARITY_COLOR_HEX,
   TreasureJarArt,
 } from './GameIcons';
 
@@ -42,8 +50,10 @@ export type JarTypeId = 'elem' | 'junior' | 'high' | 'mystery';
 interface AdventureAndDungeonsProps {
   state: GameState;
   mode: AdventureMode;
+  initialValhallaStageId?: string | null;
   onSwitchMode: (next: AdventureMode) => void;
-  onOpenExternalWindow: (win: 'bag' | 'skills') => void;
+  onOpenExternalWindow: (win: 'bag' | 'skills' | 'rankings') => void;
+  onTravelToScene: (scene: ActiveSceneId, zoneId?: string) => void;
   onClose: () => void;
   onSelectZone: (zoneId: string) => void;
   onToggleAfk: () => void;
@@ -51,8 +61,10 @@ interface AdventureAndDungeonsProps {
   onRollExploreCards: (zoneId: string) => CardPrizeOption[] | null;
   onClaimExploreCard: (picked: CardPrizeOption) => void;
   onPeekExploreCard: () => boolean;
+  onEnterLasNochesAtFloor: (startFloor: 1 | 51 | 101) => void;
   onStartLasNoches: (floor: number) => void;
-  onSweepLasNoches: () => void;
+  onAutoClimbLasNoches: (tier: 1 | 2 | 3) => void;
+  onClaimLasNochesExp: () => void;
   onBuyFauxBody: () => void;
   onStartValhalla: (
     stage: ValhallaStage,
@@ -129,8 +141,10 @@ const JAR_CONFIGS: {
 export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
   state,
   mode,
+  initialValhallaStageId,
   onSwitchMode,
   onOpenExternalWindow,
+  onTravelToScene,
   onClose,
   onSelectZone,
   onToggleAfk,
@@ -138,8 +152,10 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
   onRollExploreCards,
   onClaimExploreCard,
   onPeekExploreCard,
+  onEnterLasNochesAtFloor,
   onStartLasNoches,
-  onSweepLasNoches,
+  onAutoClimbLasNoches,
+  onClaimLasNochesExp,
   onBuyFauxBody,
   onStartValhalla,
   onStartArena,
@@ -165,10 +181,19 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
   const [vhStageIdx, setVhStageIdx] = useState(0);
   const [selectedCompIds, setSelectedCompIds] = useState<string[]>(['comp_gaara', 'comp_minato']);
   const [vhHard, setVhHard] = useState(false);
+  const [showVhSetPreview, setShowVhSetPreview] = useState(false);
+
+  useEffect(() => {
+    if (initialValhallaStageId) {
+      const idx = VALHALLA_STAGES.findIndex((s) => s.id === initialValhallaStageId);
+      if (idx >= 0) setVhStageIdx(idx);
+    }
+  }, [initialValhallaStageId]);
 
   const currentZone =
     WORLD_ZONES.find((z) => z.id === state.currentZoneId) ?? WORLD_ZONES[0];
-  const nextFloor = Math.min(170, state.lasNochesFloor + 1);
+  const activeRunFloor = state.lasNochesActiveFloor ?? 0;
+  const nextFloor = Math.min(150, (activeRunFloor > 0 ? activeRunFloor : state.lasNochesFloor) + 1);
   const floorEnemy = getLasNochesEnemy(nextFloor);
   const rankMeta = getArenaRankTitle(state.arenaPoints);
 
@@ -217,19 +242,29 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
     }, 380);
   };
 
-  // ================= 1. 樱之大陆·世界地图 (manual_世界地图_0.jpg) =================
+  // ================= 1. 樱之大陆·世界地图 (manual_世界地图_0.jpg: 2大主城 + 5大忍村 + 6大野外地图) =================
   if (mode === 'world_map') {
+    const cityAndVillagePins: {
+      id: ActiveSceneId;
+      label: string;
+      x: number;
+      y: number;
+      isHub?: boolean;
+    }[] = [
+      { id: 'angel_city', label: '★天使城(中立主城)', x: 43, y: 50, isHub: true },
+      { id: 'demon_city', label: '★恶魔城(虚夜宫/英灵殿)', x: 52, y: 17, isHub: true },
+      { id: 'fire_village', label: '火之村', x: 64, y: 76 },
+      { id: 'wind_village', label: '风之村', x: 11, y: 49 },
+      { id: 'water_village', label: '水之村', x: 49, y: 86 },
+      { id: 'lightning_village', label: '雷之村', x: 16, y: 82 },
+      { id: 'earth_village', label: '土之村', x: 85, y: 40 },
+    ];
+
     return (
       <div className="pn1-dual-desktop">
         <div className="pn1-win-frame pn1-sakura-map-win">
-          <div className="pn1-sakura-map-canvas">
-            <img
-              src={SCENE_BACKGROUNDS.sakura_map}
-              alt="樱之大陆世界地图"
-              className="pn1-sakura-map-bg"
-              draggable={false}
-            />
-            <div className="pn1-sakura-banner">樱之大陆</div>
+          <div className="pn1-sakura-banner">
+            <span className="pn1-win-gold-tab">樱之大陆 · 世界地图</span>
             <button
               type="button"
               className="pn1-map-close-x"
@@ -240,25 +275,39 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
             >
               X
             </button>
+          </div>
 
-            {/* Angel City Home Pin */}
-            <button
-              type="button"
-              className="pn1-continent-pin home"
-              style={{ left: '42%', top: '79%' }}
-              onClick={() => {
-                sfx.playClick();
-                onClose();
-              }}
-            >
-              <span className="pn1-pin-orb home" />
-              <span className="pn1-pin-tag">天使城 (主城)</span>
-            </button>
+          <div className="pn1-sakura-map-canvas">
+            <img
+              src={SCENE_BACKGROUNDS.sakura_map}
+              alt="樱之大陆世界地图"
+              className="pn1-sakura-map-bg"
+              draggable={false}
+            />
 
-            {/* 6 Authentic Zone Pins across Sakura Continent */}
+            {/* 2 Major Capitals + 5 Elemental Villages */}
+            {cityAndVillagePins.map((cp) => (
+              <button
+                key={cp.id}
+                id={`map-city-${cp.id}`}
+                type="button"
+                className={`pn1-continent-pin ${cp.isHub ? 'hub' : ''}`}
+                style={{ left: `${cp.x}%`, top: `${cp.y}%` }}
+                onClick={() => {
+                  sfx.playClick();
+                  onTravelToScene(cp.id);
+                  onClose();
+                }}
+              >
+                <span className="pn1-pin-orb" />
+                <span className="pn1-pin-tag">{cp.label}</span>
+              </button>
+            ))}
+
+            {/* 6 Authentic Field Wilderness Zone Pins across Sakura Continent */}
             {WORLD_ZONES.map((zn) => {
               const unlocked = state.level >= zn.minLevel;
-              const active = zn.id === currentZone.id;
+              const active = state.activeScene === 'field_zone' && zn.id === currentZone.id;
               return (
                 <button
                   key={zn.id}
@@ -270,7 +319,8 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                   onClick={() => {
                     sfx.playClick();
                     onSelectZone(zn.id);
-                    onSwitchMode('explore');
+                    onTravelToScene('field_zone', zn.id);
+                    onClose();
                   }}
                 >
                   <span className="pn1-pin-orb" />
@@ -280,21 +330,35 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                 </button>
               );
             })}
+          </div>
 
-            <div className="pn1-map-bottom-bar">
-              <span>
-                当前驻扎：<strong>{currentZone.name}</strong> — 点击地图圆点即可前往该区域【野外探索翻牌 / 讨伐怪物】
-              </span>
+          <div className="pn1-map-bottom-bar">
+            <span>
+              点击<strong>五大忍村 / 天使城 / 恶魔城 / 野外地图</strong>圆点即可直接切换至对应实景地图！
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className="pn1-bronze-btn sm gold"
+                onClick={() => {
+                  sfx.playClick();
+                  onTravelToScene('demon_city');
+                  onClose();
+                }}
+              >
+                直达恶魔城(副本)
+              </button>
               <button
                 id="btn-enter-zone-explore"
                 type="button"
                 className="pn1-bronze-btn sm"
                 onClick={() => {
                   sfx.playClick();
+                  onTravelToScene('field_zone', currentZone.id);
                   onSwitchMode('explore');
                 }}
               >
-                进入当前探索区
+                野外探索翻牌
               </button>
             </div>
           </div>
@@ -537,78 +601,158 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
     );
   }
 
-  // ================= 3. 恶魔城·虚夜宫 1~170层 (xt_img12.jpg) =================
+  // ================= 3. 恶魔城·虚夜宫 1~150层 浦原喜助向导 & 累积经验池 (xt_img08.jpg & audit_虚夜进入_1.jpg) =================
   if (mode === 'las_noches') {
+    const pendingExp = state.lasNochesPendingExp ?? 0;
+    const inActiveRun = activeRunFloor > 0 || pendingExp > 0;
+
     return (
       <div className="pn1-dual-desktop">
-        <div className="pn1-win-frame pn1-lasnoches-1to1-win">
+        <div className="pn1-win-frame pn1-lasnoches-1to1-win" style={{ width: 640 }}>
           <div className="pn1-win-titlebar">
-            <div className="pn1-win-gold-tab">虚夜宫</div>
-            <button
-              type="button"
-              className="pn1-win-close-x"
-              onClick={() => {
-                sfx.playClick();
-                onClose();
-              }}
-            >
-              X
-            </button>
+            <div className="pn1-win-gold-tab">
+              {inActiveRun ? `虚夜宫 · 第 ${activeRunFloor} / 150 层` : '浦原喜助 · 虚夜宫入口'}
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {state.activeScene !== 'las_noches_exterior' && (
+                <button
+                  type="button"
+                  className="pn1-bronze-btn sm"
+                  onClick={() => {
+                    sfx.playClick();
+                    onTravelToScene('las_noches_exterior');
+                  }}
+                >
+                  进入虚夜宫外圈实景
+                </button>
+              )}
+              <button
+                type="button"
+                className="pn1-bronze-btn sm"
+                onClick={() => onOpenExternalWindow('rankings')}
+              >
+                虚夜宫排行
+              </button>
+              <button
+                type="button"
+                className="pn1-win-close-x"
+                onClick={() => {
+                  sfx.playClick();
+                  onClose();
+                }}
+              >
+                X
+              </button>
+            </div>
           </div>
 
           <div className="pn1-lasnoches-body">
-            {/* Left Gold-Framed Guardian Portrait Card (xt_img12.jpg) */}
+            {/* Left Gold-Framed Portrait: Urahara Guide + Current Floor Guardian */}
             <div className="pn1-ln-portrait-card">
-              <ChibiAvatar outfitId={floorEnemy.outfitId} size={146} />
-              <div className="pn1-ln-guardian-name">{floorEnemy.name}</div>
-              <div className="pn1-ln-guardian-sub">{floorEnemy.title}</div>
+              {!inActiveRun ? (
+                <>
+                  <img
+                    src={ITEM_SPRITES.npc_urahara}
+                    alt="浦原喜助"
+                    style={{ width: 132, height: 132, objectFit: 'contain' }}
+                    draggable={false}
+                  />
+                  <div className="pn1-ln-guardian-name">浦原喜助</div>
+                  <div className="pn1-ln-guardian-sub">空座町·虚夜宫支援向导</div>
+                </>
+              ) : (
+                <>
+                  <ChibiAvatar outfitId={floorEnemy.outfitId} size={136} />
+                  <div className="pn1-ln-guardian-name">{floorEnemy.name}</div>
+                  <div className="pn1-ln-guardian-sub">{floorEnemy.title}</div>
+                </>
+              )}
             </div>
 
-            {/* Right Briefing & Stats Table (xt_img12.jpg) */}
+            {/* Right Briefing & Stats Table (1:1 xt_img08.jpg & audit_虚夜进入_1.jpg) */}
             <div className="pn1-ln-right-col">
               <div className="pn1-win-cream-body pn1-ln-lore-box">
-                这里就是恶魔城·虚夜宫！前方由十刃与护廷强者层层把守（共 170 层），冰封炸弹流或反伤流可越级冲层，每突破 5 层必爆高阶装备与橙衣秘宝！
+                {!inActiveRun
+                  ? '“很高兴您能来协助我！前方就是虚夜宫外圈荒漠（共150层，含速度/攻击/防御/血牛/反伤/暴击/闪避及每10层BOSS型守卫），我可以为您打开通往战场的大门，您想从第几层开始支援？”'
+                  : '“这里就是虚夜宫外圈，除了沙漠还是沙漠！每闯过一层经验都会滚入【累积经验池】；若战败且无【替身义骸】，累积经验将减半结算；点击【领奖走人】即可全额落袋为安！”'}
               </div>
+
+              {!inActiveRun && (
+                <div className="pn1-win-cream-body" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <button
+                    id="btn-ln-enter-1"
+                    type="button"
+                    className="pn1-link-action"
+                    style={{ textAlign: 'left', padding: '5px 8px' }}
+                    onClick={() => {
+                      sfx.playClick();
+                      onEnterLasNochesAtFloor(1);
+                    }}
+                  >
+                    ▶ 给我 1000 石子（不足时新手免单），直接送你进入【第 1 层】开始冲关！
+                  </button>
+                  <button
+                    id="btn-ln-enter-51"
+                    type="button"
+                    className="pn1-link-action"
+                    disabled={state.lasNochesFloor < 50 && !state.gm.enabled}
+                    style={{ textAlign: 'left', padding: '5px 8px' }}
+                    onClick={() => {
+                      sfx.playClick();
+                      onEnterLasNochesAtFloor(51);
+                    }}
+                  >
+                    ▶ 给我 20 金子，直通【第 51 层】并保留前50层保底累计经验！（需曾通50层）
+                  </button>
+                  <button
+                    id="btn-ln-enter-101"
+                    type="button"
+                    className="pn1-link-action"
+                    disabled={state.lasNochesFloor < 100 && !state.gm.enabled}
+                    style={{ textAlign: 'left', padding: '5px 8px' }}
+                    onClick={() => {
+                      sfx.playClick();
+                      onEnterLasNochesAtFloor(101);
+                    }}
+                  >
+                    ▶ 给我 50 金子，直通【第 101 层】并保留前100层保底累计经验！（需曾通100层）
+                  </button>
+                </div>
+              )}
 
               <div className="pn1-win-cream-body pn1-ln-stats-table">
                 <div className="pn1-ln-stat-row">
+                  <span>当前已闯：第 <b>{activeRunFloor}</b> 层</span>
+                  <span>历史最高：<b>{state.lasNochesFloor}</b> / 150 层</span>
+                </div>
+                <div className="pn1-ln-stat-row">
+                  <span>下关挑战：第 <b>{nextFloor}</b> 层</span>
+                  <span>守卫特征：<b>{floorEnemy.title.split('·')[0]}</b></span>
+                </div>
+                <div className="pn1-ln-stat-row">
+                  <span>下一层经验：+{floorEnemy.expReward}</span>
                   <span>
-                    最高通关：<b className="red">{state.lasNochesFloor}</b> 层
-                  </span>
-                  <span>
-                    下关挑战：第 <b className="red">{nextFloor}</b> 层 (Lv.{floorEnemy.level})
+                    当前累积经验：<b style={{ color: '#b32408' }}>{pendingExp.toLocaleString()}</b>
                   </span>
                 </div>
                 <div className="pn1-ln-stat-row">
-                  <span>下一层经验奖励：{floorEnemy.expReward}</span>
-                  <span>下一层石子奖励：{floorEnemy.stoneReward}</span>
-                </div>
-                <div className="pn1-ln-stat-row">
-                  <span>守卫体力：{floorEnemy.hp}</span>
-                  <span>
-                    守卫攻击：{floorEnemy.minAtk}~{floorEnemy.maxAtk} (速 {floorEnemy.speed})
-                  </span>
-                </div>
-                <div className="pn1-ln-stat-row faux-row">
-                  <span>
-                    当前拥有义骸：<b className="red">{state.fauxBodies}</b> 个（战败免惩罚保命）
-                  </span>
+                  <span>当前拥有义骸：<b>{state.fauxBodies}</b> 个</span>
                   <button
                     type="button"
-                    className="pn1-bronze-btn sm"
+                    className="pn1-bronze-btn xs"
                     onClick={() => {
                       sfx.playClick();
                       onBuyFauxBody();
                     }}
                   >
-                    购买义骸 (20金)
+                    购买义骸(20金)
                   </button>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="pn1-win-dark-footer">
+          <div className="pn1-win-dark-footer" style={{ flexWrap: 'wrap', gap: 6 }}>
             <button
               id="btn-start-las-noches"
               type="button"
@@ -618,29 +762,60 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                 onStartLasNoches(nextFloor);
               }}
             >
-              开始挑战
+              {inActiveRun ? `继续挑战第 ${nextFloor} 层` : `挑战第 ${nextFloor} 层`}
             </button>
-            <button
-              type="button"
-              className="pn1-bronze-btn lg"
-              disabled={state.lasNochesFloor < 1}
-              onClick={() => {
-                sfx.playSuccessFanfare();
-                onSweepLasNoches();
-              }}
-            >
-              自动挑战扫荡
-            </button>
-            <button
-              type="button"
-              className="pn1-slate-btn"
-              onClick={() => {
-                sfx.playClick();
-                onClose();
-              }}
-            >
-              领奖走人
-            </button>
+
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button
+                type="button"
+                className="pn1-bronze-btn sm"
+                title="消耗 28 金子自动连续冲刺 5 层"
+                onClick={() => onAutoClimbLasNoches(1)}
+              >
+                自动1次(28金/+5层)
+              </button>
+              <button
+                type="button"
+                className="pn1-bronze-btn sm"
+                title="消耗 58 金子自动连续冲刺 10 层（需身上拥有至少1个义骸）"
+                onClick={() => onAutoClimbLasNoches(2)}
+              >
+                自动2次(58金/+10层)
+              </button>
+              <button
+                type="button"
+                className="pn1-bronze-btn sm"
+                title="消耗 91 金子自动连续冲刺 20 层（需身上拥有至少2个义骸）"
+                onClick={() => onAutoClimbLasNoches(3)}
+              >
+                自动3次(91金/+20层)
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: 5, marginLeft: 'auto' }}>
+              <button
+                id="btn-claim-lasnoches-exp"
+                type="button"
+                className="pn1-bronze-btn gold sm"
+                disabled={pendingExp <= 0}
+                onClick={() => {
+                  sfx.playSuccessFanfare();
+                  onClaimLasNochesExp();
+                }}
+              >
+                领奖走人({pendingExp})
+              </button>
+              <button
+                type="button"
+                className="pn1-slate-btn"
+                onClick={() => {
+                  sfx.playClick();
+                  onClose();
+                }}
+              >
+                暂时离开
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -651,6 +826,8 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
   if (mode === 'valhalla') {
     const stg = VALHALLA_STAGES[vhStageIdx] ?? VALHALLA_STAGES[0];
     const unlocked = state.level >= stg.levelReq;
+    const strongholds = stg.strongholds ?? [];
+    const setDef = EQUIP_SETS[stg.setId];
 
     return (
       <div className="pn1-dual-desktop">
@@ -673,7 +850,7 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
           </div>
 
           <div className="pn1-scroll-parchment-body">
-            {/* Stage Selector Tabs + Easy/Hard */}
+            {/* Stage Selector Tabs (5 Official 2011 Dungeons) + Easy/Hard */}
             <div className="pn1-vh-stage-tabs">
               {VALHALLA_STAGES.map((s, idx) => (
                 <button
@@ -685,7 +862,7 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                     setVhStageIdx(idx);
                   }}
                 >
-                  {s.name.split('·')[1] ?? s.name} (Lv.{s.levelReq}+)
+                  {s.shortName ?? s.name}
                 </button>
               ))}
               <button
@@ -693,26 +870,90 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                 className={`pn1-mini-tab ${vhHard ? 'active' : ''}`}
                 onClick={() => setVhHard((v) => !v)}
               >
-                {vhHard ? '★困难模式(双倍绿套)' : '普通模式'}
+                {vhHard ? '★困难(双倍掉率)' : '普通难度'}
               </button>
             </div>
 
-            {/* Map Preview Card matching manual_英灵界面_1.jpg */}
-            <div className="pn1-vh-map-preview">
-              <img src={SCENE_BACKGROUNDS[stg.bg]} alt={stg.name} draggable={false} />
-              <span className="pn1-vh-map-ribbon">{stg.name}</span>
-              <div className="pn1-vh-boss-lineup">
-                {stg.waves[0].map((w) => (
-                  <div key={w.id} className="pn1-vh-enemy-chip">
-                    <ChibiAvatar outfitId={w.outfitId} size={42} mode="portrait" showAura={false} />
-                    <span>{w.name}</span>
-                  </div>
-                ))}
+            {/* Map Preview Card matching manual_英灵界面_1.jpg with [排名] button */}
+            <div className="pn1-vh-map-preview" style={{ position: 'relative' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 6,
+                }}
+              >
+                <span className="pn1-vh-map-ribbon" style={{ marginBottom: 0 }}>
+                  关卡地图：{stg.name}（今日剩余 {state.valhallaDailyLeft ?? 3} 次）
+                </span>
+                <div style={{ display: 'flex', gap: 5 }}>
+                  {state.activeScene !== 'valhalla_hub' && (
+                    <button
+                      type="button"
+                      className="pn1-bronze-btn xs"
+                      onClick={() => {
+                        sfx.playClick();
+                        onTravelToScene('valhalla_hub');
+                      }}
+                    >
+                      进入英灵殿实景大厅
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="pn1-bronze-btn xs gold"
+                    onClick={() => onOpenExternalWindow('rankings')}
+                  >
+                    排名
+                  </button>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  position: 'relative',
+                  height: 118,
+                  borderRadius: 5,
+                  overflow: 'hidden',
+                  border: '1px solid #a9c77e',
+                }}
+              >
+                <img
+                  src={SCENE_BACKGROUNDS.valhalla_tactical_map}
+                  alt={stg.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  draggable={false}
+                />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background: 'linear-gradient(180deg, transparent 35%, rgba(12,20,10,0.82) 100%)',
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    justifyContent: 'space-around',
+                    padding: '6px 8px',
+                  }}
+                >
+                  {strongholds.map((sh) => {
+                    const boss = sh.enemies[sh.enemies.length - 1];
+                    return (
+                      <div key={sh.index} className="pn1-vh-enemy-chip">
+                        <ChibiAvatar outfitId={boss.outfitId} size={36} mode="portrait" showAura={false} />
+                        <span>
+                          据点{sh.index}:{boss.name.slice(0, 5)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
             <div className="pn1-vh-brown-notice">
-              关卡内每场次战斗后小队成员自动回复 20% 体力与 50% 查克拉！可挑选 2 名上忍伙伴组成 3 人小队车轮出战：
+              关卡内无法使用药品和食物道具；每攻克 1 个据点自动回复 <strong>20% 体力</strong> 和{' '}
+              <strong>50% 查克拉</strong>！挑选 2 名同行队友组成 3 人小队进入据点地图：
             </div>
 
             {/* 2 AI Companion Picker */}
@@ -724,6 +965,11 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                     key={cp.id}
                     type="button"
                     className={`pn1-comp-pill ${picked ? 'picked' : ''}`}
+                    style={
+                      picked
+                        ? { border: '1.5px solid #ffd859', background: '#593b0a' }
+                        : { opacity: 0.75 }
+                    }
                     onClick={() => {
                       sfx.playClick();
                       setSelectedCompIds((prev) =>
@@ -733,8 +979,7 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                       );
                     }}
                   >
-                    <ChibiAvatar outfitId={cp.outfitId} size={32} mode="portrait" showAura={false} />
-                    <span>{cp.name}</span>
+                    <span>{picked ? '✓ ' : ''}{cp.name}</span>
                   </button>
                 );
               })}
@@ -743,25 +988,37 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
             <div className="pn1-vh-info-rows">
               <div className="pn1-vh-info-line">
                 <label>据点数量</label>
-                <span>{stg.waves[0].length} 连续车轮战</span>
+                <strong>{strongholds.length} 个战术据点</strong>
               </div>
               <div className="pn1-vh-info-line">
                 <label>通关条件</label>
-                <span>击败终焉首领【{stg.waves[0][stg.waves[0].length - 1].name}】</span>
+                <strong>
+                  击败第 {strongholds.length} 个据点的【{stg.bossName ?? '守关首领'}】
+                </strong>
               </div>
-              <div className="pn1-vh-info-line">
+              <div className="pn1-vh-info-line" style={{ gridColumn: '1 / -1' }}>
                 <label>通关奖励</label>
-                <span>
-                  +{stg.stoneReward} 石子 · 必掉绿色套装【{stg.setDropName}】部件！
-                </span>
+                <strong>
+                  +{(stg.expReward ?? 3000).toLocaleString()} 经验 · +{stg.stoneReward} 石子 · 必掉绿色【{stg.setDropName}】
+                </strong>
               </div>
             </div>
+
+            {showVhSetPreview && setDef && (
+              <div className="pn1-parchment-box" style={{ background: '#e7ddb0' }}>
+                <strong style={{ color: '#1d7014' }}>★ {setDef.name}（英灵关卡专属绿色套装）：</strong>
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 4 }}>
+                  <span>[2件套] {setDef.twoPieceDesc}</span>
+                  <span>[4件套] {setDef.fourPieceDesc}</span>
+                </div>
+              </div>
+            )}
 
             <div className="pn1-vh-bottom-btns">
               <button
                 id="btn-start-valhalla"
                 type="button"
-                className="pn1-scroll-action-btn"
+                className="pn1-scroll-action-btn gold"
                 disabled={!unlocked}
                 onClick={() => {
                   sfx.playClick();
@@ -781,14 +1038,17 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
                   onStartValhalla(stg, allies, vhHard);
                 }}
               >
-                {unlocked ? '开始挑战' : `需达到 Lv.${stg.levelReq}`}
+                {unlocked ? '开始挑战 (进入关卡地图)' : `需达到 Lv.${stg.levelReq}`}
               </button>
               <button
                 type="button"
                 className="pn1-scroll-action-btn"
-                onClick={() => onOpenExternalWindow('bag')}
+                onClick={() => {
+                  sfx.playClick();
+                  setShowVhSetPreview((v) => !v);
+                }}
               >
-                套装整备
+                {showVhSetPreview ? '收起套装展示' : '套装展示'}
               </button>
             </div>
           </div>
@@ -1215,3 +1475,177 @@ export const AdventureAndDungeons: React.FC<AdventureAndDungeonsProps> = ({
     </div>
   );
 };
+
+// ================= 8. 英灵殿/关卡多据点推进战术地图 (1:1 xt_img09.jpg 双剑绿光据点 & 3人小队出场顺序调整) =================
+export interface ValhallaExpeditionState {
+  stage: ValhallaStage;
+  hardMode: boolean;
+  clearedNodeIdx: number; // 0 = none cleared yet; 1 = node 1 cleared, etc.
+  party: BattleFighter[];
+}
+
+export const ValhallaTacticalExpeditionModal: React.FC<{
+  expedition: ValhallaExpeditionState;
+  onChallengeStronghold: (nodeIdx: number) => void;
+  onPromotePartyMember: (memberIdx: number) => void;
+  onAbortExpedition: () => void;
+}> = ({
+  expedition,
+  onChallengeStronghold,
+  onPromotePartyMember,
+  onAbortExpedition,
+}) => {
+  const { stage, hardMode, clearedNodeIdx, party } = expedition;
+  const strongholds = stage.strongholds ?? [];
+
+  return (
+    <div className="pn1-desktop-float-layer" style={{ zIndex: 48 }}>
+      <div className="pn1-win-frame" style={{ width: 770 }}>
+        <div className="pn1-win-titlebar">
+          <div className="pn1-win-gold-tab">
+            {stage.name} {hardMode ? '（★困难模式）' : ''} — 据点进度：{clearedNodeIdx} / {strongholds.length}
+          </div>
+          <button
+            type="button"
+            className="pn1-bronze-btn xs"
+            onClick={() => {
+              sfx.playClick();
+              onAbortExpedition();
+            }}
+          >
+            离开关卡
+          </button>
+        </div>
+
+        {/* 1:1 xt_img09.jpg Tactical Forest-River Dungeon Board */}
+        <div className="pn1-tactical-board-canvas">
+          <img
+            src={SCENE_BACKGROUNDS.valhalla_tactical_map}
+            alt={stage.name}
+            className="pn1-tactical-bg-img"
+            draggable={false}
+          />
+
+          {strongholds.map((sh, idx) => {
+            const isCleared = idx < clearedNodeIdx;
+            const isActive = idx === clearedNodeIdx;
+            const boss = sh.enemies[sh.enemies.length - 1];
+
+            return (
+              <div
+                key={sh.index}
+                className={`pn1-tactical-node-wrap ${
+                  isCleared ? 'cleared' : isActive ? 'active' : 'locked'
+                }`}
+                style={{ left: `${sh.xPct}%`, top: `${sh.yPct}%` }}
+              >
+                {/* Callout Bubble with Portrait (1:1 xt_img09.jpg) */}
+                <div className="pn1-tactical-callout">
+                  <div className="pn1-tactical-callout-text">
+                    <strong>
+                      {sh.name} ({isCleared ? `${sh.enemies.length}/${sh.enemies.length}` : `0/${sh.enemies.length}`})
+                    </strong>
+                    <span>推荐等级：{sh.levelRange}</span>
+                    <em
+                      style={{
+                        color: isCleared ? '#76ff6b' : isActive ? '#ffe066' : '#aeb8c9',
+                        fontStyle: 'normal',
+                        fontWeight: 800,
+                      }}
+                    >
+                      {isCleared ? '✓ 据点已击破' : isActive ? '⚔ 当前状态：可以挑战' : '挑战条件：击破前序据点'}
+                    </em>
+                  </div>
+                  <div className="pn1-tactical-callout-face">
+                    <ChibiAvatar
+                      outfitId={boss.outfitId}
+                      size={44}
+                      mode="portrait"
+                      showAura={false}
+                    />
+                  </div>
+                </div>
+
+                {/* Glowing Green Crossed Dual-Swords Pin (⚔) */}
+                <button
+                  id={`btn-tactical-node-${idx}`}
+                  type="button"
+                  disabled={!isActive}
+                  className={`pn1-crossed-swords-btn ${
+                    isCleared ? 'cleared' : isActive ? 'active' : 'locked'
+                  }`}
+                  onClick={() => {
+                    if (!isActive) return;
+                    sfx.playClick();
+                    onChallengeStronghold(idx);
+                  }}
+                  title={
+                    isActive
+                      ? `点击率领3人小队进攻【${sh.name}】！`
+                      : isCleared
+                        ? '该据点已被肃清'
+                        : '请先攻克前一个据点'
+                  }
+                >
+                  {isCleared ? '✓' : '⚔'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Bottom 3-Ninja Party Lineup & Captain Reorder Bar (1:1 英灵规则: 击败1组怪后可调整队员出场顺序，每场恢复20%HP+50%CK) */}
+        <div className="pn1-tactical-party-bar">
+          <div className="pn1-tactical-party-title">
+            <strong>三人闯关编队（可调整出场顺序）：</strong>
+            <span>每击破1个据点全队自动回复 +20% 体力 & +50% 查克拉 · 副本内禁用药品</span>
+          </div>
+          <div className="pn1-tactical-party-cards">
+            {party.map((pf, idx) => {
+              const dead = pf.hp <= 0;
+              const hpPct = Math.max(0, Math.min(100, Math.round((pf.hp / pf.maxHp) * 100)));
+              const ckPct = Math.max(0, Math.min(100, Math.round((pf.chakra / pf.maxChakra) * 100)));
+              return (
+                <div key={pf.id} className={`pn1-tactical-member-card ${dead ? 'dead' : ''}`}>
+                  <span className="pn1-party-order-tag">#{idx + 1} 出战</span>
+                  <ChibiAvatar outfitId={pf.outfitId} size={40} mode="portrait" showAura={false} />
+                  <div className="pn1-tactical-member-bars">
+                    <strong>
+                      {pf.name} {dead ? '(阵亡)' : ''}
+                    </strong>
+                    <div className="pn1-mini-bar hp">
+                      <i style={{ width: `${hpPct}%` }} />
+                      <span>
+                        HP {pf.hp}/{pf.maxHp}
+                      </span>
+                    </div>
+                    <div className="pn1-mini-bar ck">
+                      <i style={{ width: `${ckPct}%` }} />
+                      <span>
+                        CK {pf.chakra}/{pf.maxChakra}
+                      </span>
+                    </div>
+                  </div>
+                  {idx > 0 && !dead && (
+                    <button
+                      type="button"
+                      className="pn1-bronze-btn xs"
+                      onClick={() => {
+                        sfx.playClick();
+                        onPromotePartyMember(idx);
+                      }}
+                      title="队长调整出场顺序：将该队员调至第1顺位先锋"
+                    >
+                      调为先锋
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+

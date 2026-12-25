@@ -4,10 +4,19 @@
 import angelCityPanoramaBg from './backgrounds/angel_city_panorama.jpg';
 import angelCityStreetBg from './backgrounds/angel_city_street.jpg';
 import arenaDojoBg from './backgrounds/arena_dojo.jpg';
+import demonCityHubBg from './backgrounds/demon_city_hub.jpg';
+import earthVillageBg from './backgrounds/earth_village.jpg';
 import forestArenaBg from './backgrounds/forest_arena.jpg';
+import lasNochesDesertBg from './backgrounds/las_noches_desert.jpg';
 import lasNochesHallBg from './backgrounds/las_noches_hall.jpg';
+import lightningVillageBg from './backgrounds/lightning_village.jpg';
 import sakuraContinentMapBg from './backgrounds/sakura_continent_map.jpg';
+import trueAngelCityBg from './backgrounds/true_angel_city.jpg';
+import valhallaSanctumBg from './backgrounds/valhalla_sanctum.jpg';
+import valhallaTacticalMapBg from './backgrounds/valhalla_tactical_map.jpg';
 import valleyWaterfallBg from './backgrounds/valley_waterfall.jpg';
+import waterVillageBg from './backgrounds/water_village.jpg';
+import windVillageBg from './backgrounds/wind_village.jpg';
 
 // 26 Chibi Outfit Sprites (2-head-tall 2010 Flash Q-anime style)
 import deidaraPng from './sprites/outfits/deidara.png';
@@ -86,9 +95,13 @@ import itmRamenBowlPng from './sprites/items/itm_ramen_bowl.png?inline';
 import itmRedChiliPng from './sprites/items/itm_red_chili.png?inline';
 import itmRiceballPng from './sprites/items/itm_riceball.png?inline';
 import itmWatermelonPng from './sprites/items/itm_watermelon.png?inline';
+import itmBossPermitPng from './sprites/items/itm_boss_permit.png?inline';
+import npcOniKeeperPng from './sprites/items/npc_oni_keeper.png?inline';
+import npcUraharaPng from './sprites/items/npc_urahara.png?inline';
 import propClayJarPng from './sprites/items/prop_clay_jar.png?inline';
 import propExploreCardPng from './sprites/items/prop_explore_card.png?inline';
 import propMysteryJarPng from './sprites/items/prop_mystery_jar.png?inline';
+import propSlotMachinePng from './sprites/items/prop_slot_machine.png?inline';
 import propSynthGourdPng from './sprites/items/prop_synth_gourd.png?inline';
 import suitBluePng from './sprites/items/suit_blue.png?inline';
 import suitGrayPng from './sprites/items/suit_gray.png?inline';
@@ -151,6 +164,15 @@ import skWindstormArrayPng from './sprites/skills/windstorm_array.png?inline';
 
 export type SceneBgKey =
   | 'angel_city'
+  | 'fire_village'
+  | 'wind_village'
+  | 'water_village'
+  | 'lightning_village'
+  | 'earth_village'
+  | 'demon_city'
+  | 'valhalla_sanctum'
+  | 'valhalla_tactical_map'
+  | 'las_noches_desert'
   | 'angel_city_street'
   | 'sakura_map'
   | 'forest_arena'
@@ -159,7 +181,16 @@ export type SceneBgKey =
   | 'arena_dojo';
 
 export const SCENE_BACKGROUNDS: Record<SceneBgKey, string> = {
-  angel_city: angelCityPanoramaBg,
+  angel_city: trueAngelCityBg,
+  fire_village: angelCityPanoramaBg,
+  wind_village: windVillageBg,
+  water_village: waterVillageBg,
+  lightning_village: lightningVillageBg,
+  earth_village: earthVillageBg,
+  demon_city: demonCityHubBg,
+  valhalla_sanctum: valhallaSanctumBg,
+  valhalla_tactical_map: valhallaTacticalMapBg,
+  las_noches_desert: lasNochesDesertBg,
   angel_city_street: angelCityStreetBg,
   sakura_map: sakuraContinentMapBg,
   forest_arena: forestArenaBg,
@@ -272,11 +303,15 @@ export const ITEM_SPRITES: Record<string, string> = {
   itm_chakra_candy: itmChakraCandyPng,
   itm_exp_seal: itmExpSealPng,
   itm_faux_body: itmFauxBodyPng,
-  // UI Props (Jars, Gourd, Card Back)
+  // UI Props & Dungeon NPCs (Jars, Gourd, Card Back, Urahara, Oni Keeper, Boss Permit, Slot Machine)
   prop_clay_jar: propClayJarPng,
   prop_mystery_jar: propMysteryJarPng,
   prop_synth_gourd: propSynthGourdPng,
   prop_explore_card: propExploreCardPng,
+  prop_slot_machine: propSlotMachinePng,
+  itm_boss_permit: itmBossPermitPng,
+  npc_urahara: npcUraharaPng,
+  npc_oni_keeper: npcOniKeeperPng,
 };
 
 export const SKILL_SPRITES: Record<string, string> = {

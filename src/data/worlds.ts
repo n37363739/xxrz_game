@@ -167,24 +167,63 @@ const LAS_NOCHES_BOSS_ROSTER: {
   { outfitId: 'hogyoku_aizen', name: '虚圈之主·蓝染惣右介', title: '虚夜170层终焉王座', skills: ['flying_thunder_god', 'quickstep', 'detonating_clay', 'five_elements_seal', 'prayer', 'creation_rebirth'], arch: 'boss' },
 ];
 
+export function villageToSceneId(
+  village: '火之村' | '水之村' | '风之村' | '雷之村' | '土之村'
+): 'fire_village' | 'water_village' | 'wind_village' | 'lightning_village' | 'earth_village' {
+  switch (village) {
+    case '水之村':
+      return 'water_village';
+    case '风之村':
+      return 'wind_village';
+    case '雷之村':
+      return 'lightning_village';
+    case '土之村':
+      return 'earth_village';
+    default:
+      return 'fire_village';
+  }
+}
+
+const LAS_NOCHES_ARCHETYPES: {
+  tag: string;
+  arch: 'speed' | 'tank' | 'dodge' | 'balanced';
+  extraSkill: string;
+}[] = [
+  { tag: '速度型', arch: 'speed', extraSkill: 'quickstep' },
+  { tag: '攻击型', arch: 'balanced', extraSkill: 'great_strength' },
+  { tag: '防御型', arch: 'tank', extraSkill: 'mud_wall' },
+  { tag: '血牛型', arch: 'tank', extraSkill: 'pre_healing' },
+  { tag: '反伤型', arch: 'tank', extraSkill: 'windstorm_array' },
+  { tag: '暴击型', arch: 'speed', extraSkill: 'bloodboil' },
+  { tag: '闪避型', arch: 'dodge', extraSkill: 'mist_hide' },
+];
+
 export function getLasNochesEnemy(floor: number): EnemyTemplate {
-  const isBossFloor = floor % 5 === 0;
+  const clampedFloor = Math.max(1, Math.min(150, floor));
+  const isBossFloor = clampedFloor % 10 === 0;
   const idx = Math.min(
     LAS_NOCHES_BOSS_ROSTER.length - 1,
-    Math.floor(((floor - 1) / 170) * LAS_NOCHES_BOSS_ROSTER.length)
+    Math.floor(((clampedFloor - 1) / 150) * LAS_NOCHES_BOSS_ROSTER.length)
   );
   const entry = LAS_NOCHES_BOSS_ROSTER[idx];
-  const scaledLevel = Math.max(3, Math.round(floor * 0.62));
-  return makeEnemy(
-    `ln_floor_${floor}`,
-    `[第${floor}层] ${entry.name}`,
-    isBossFloor ? `★守关领主·${entry.title}` : entry.title,
+  const archMeta = LAS_NOCHES_ARCHETYPES[(clampedFloor - 1) % LAS_NOCHES_ARCHETYPES.length];
+  const scaledLevel = Math.max(3, Math.round(clampedFloor * 0.65));
+  const skills = isBossFloor
+    ? entry.skills
+    : Array.from(new Set([entry.skills[0], archMeta.extraSkill])).slice(0, 3);
+  const enemy = makeEnemy(
+    `ln_floor_${clampedFloor}`,
+    `[第${clampedFloor}层] ${entry.name}`,
+    isBossFloor ? `★BOSS型·${entry.title}` : `${archMeta.tag}·${entry.title}`,
     scaledLevel,
     entry.outfitId,
-    entry.skills,
-    isBossFloor ? 'boss' : entry.arch,
+    skills,
+    isBossFloor ? 'boss' : archMeta.arch,
     isBossFloor ? 'ice_dragon_pet' : undefined
   );
+  // 2011 manual cumulative floor EXP curve (Floor 1 ~180 EXP -> Floor 150 ~12000 EXP)
+  enemy.expReward = Math.round((120 + clampedFloor * 48) * (isBossFloor ? 2.2 : 1));
+  return enemy;
 }
 
 // ================= 英灵殿 (Valhalla) 单机化 3人组队闯关（必掉绿色英灵套装！） =================
@@ -242,59 +281,263 @@ export const VALHALLA_COMPANIONS: AICompanion[] = [
   },
 ];
 
+// Tactical coordinates on valhalla_tactical_map.jpg (bottom-left camp -> riverside -> bridge -> hilltop fort -> boss cave altar)
+const TACTICAL_NODE_COORDS: { xPct: number; yPct: number }[] = [
+  { xPct: 16, yPct: 79 },
+  { xPct: 31, yPct: 62 },
+  { xPct: 58, yPct: 55 },
+  { xPct: 51, yPct: 27 },
+  { xPct: 80, yPct: 25 },
+];
+
 export const VALHALLA_STAGES: ValhallaStage[] = [
   {
-    id: 'vh_16',
-    name: '16级英灵营地·枯木巢穴',
+    id: 'vh_11',
+    name: '11级挑战关卡·堕落者巢穴',
+    shortName: '堕落者巢穴 Lv.11',
     levelReq: 5,
-    bg: 'arena_dojo',
-    desc: '原版英灵殿第一关！每场战斗后自动回复 20% 体力与 50% 查克拉，通关掉落绿色【英灵·疾风影套装】。',
+    bg: 'forest_arena',
+    hubPos: { xPct: 18, yPct: 62 },
+    bossName: '堕落忍者',
+    expReward: 2500,
+    desc: '2011官方资料库第1关！共1个据点，关卡内禁用药品，击败【堕落忍者】通关必得2500经验与【英灵·疾风影套装】！',
     setDropName: '英灵·疾风影套装',
     setId: 'valhalla_gale',
-    stoneReward: 1300,
-    waves: [
-      [
-        makeEnemy('vh16_1', '木叶铁卫·李', '据点1守卫', 7, 'rock_lee', ['lotus', 'eight_gates'], 'speed'),
-        makeEnemy('vh16_2', '影子秘术师·鹿丸', '据点2守卫', 8, 'shikamaru', ['mud_wall', 'earth_prison'], 'tank'),
-        makeEnemy('vh16_boss', '拷贝教官·卡卡西', '★终焉据点统领', 10, 'kakashi', ['chidori', 'quickstep', 'substitution'], 'boss', 'akamaru_pet'),
-      ],
+    stoneReward: 1100,
+    strongholds: [
+      {
+        index: 1,
+        name: '枯木前哨·堕落者巢穴',
+        levelRange: 'Lv.5-12',
+        ...TACTICAL_NODE_COORDS[0],
+        enemies: [
+          makeEnemy('vh11_1', '叛逃下忍·小军', '堕落前哨', 5, 'little_jun', ['fireball'], 'balanced'),
+          makeEnemy('vh11_2', '体术狂徒·李', '堕落护卫', 6, 'rock_lee', ['lotus'], 'speed'),
+          makeEnemy('vh11_boss', '堕落忍者·佐助', '★第1据点统领', 8, 'sasuke_hebi', ['chidori', 'fireball'], 'boss'),
+        ],
+      },
     ],
+    waves: [],
+  },
+  {
+    id: 'vh_16',
+    name: '16级挑战关卡·英灵营地',
+    shortName: '英灵营地 Lv.16',
+    levelReq: 5,
+    bg: 'arena_dojo',
+    hubPos: { xPct: 30, yPct: 29 },
+    bossName: '孤月剑豪',
+    expReward: 3000,
+    desc: '2011官方资料库第2关！共2个连续据点，每攻克1个据点全队自动回复20%体力与50%查克拉，击败【孤月剑豪】必掉套装！',
+    setDropName: '英灵·疾风影套装',
+    setId: 'valhalla_gale',
+    stoneReward: 1600,
+    strongholds: [
+      {
+        index: 1,
+        name: '第1据点·迷雾林道',
+        levelRange: 'Lv.10-14',
+        ...TACTICAL_NODE_COORDS[0],
+        enemies: [
+          makeEnemy('vh16_1a', '木叶铁卫·李', '营地先锋', 8, 'rock_lee', ['lotus', 'eight_gates'], 'speed'),
+          makeEnemy('vh16_1b', '影子秘术师·鹿丸', '营地军师', 9, 'shikamaru', ['mud_wall', 'earth_prison'], 'tank'),
+          makeEnemy('vh16_1c', '柔拳护卫·宁次', '第1据点队长', 10, 'neji', ['eight_trigrams', 'substitution'], 'dodge'),
+        ],
+      },
+      {
+        index: 2,
+        name: '第2据点·孤月祭坛',
+        levelRange: 'Lv.14-18',
+        ...TACTICAL_NODE_COORDS[2],
+        enemies: [
+          makeEnemy('vh16_2a', '拷贝暗部·卡卡西', '祭坛近卫', 11, 'kakashi', ['chidori', 'quickstep'], 'speed'),
+          makeEnemy('vh16_2b', '冰雪剑士·露琪亚', '祭坛副官', 12, 'rukia', ['crystal_blade', 'mist_hide'], 'dodge'),
+          makeEnemy('vh16_boss', '孤月剑豪·一护', '★第2据点首领', 14, 'ichigo_shikai', ['bloodboil', 'great_strength', 'lotus'], 'boss'),
+        ],
+      },
+    ],
+    waves: [],
   },
   {
     id: 'vh_26',
-    name: '26级挑战关卡·血色草原',
+    name: '26级挑战关卡·无尽树海',
+    shortName: '无尽树海 Lv.26',
     levelReq: 18,
-    bg: 'valley_waterfall',
-    desc: '复刻新浪2011【血色草原】卷轴关卡！击败赤砂之蝎、迪达拉与嗜血魔魂·鼬，掉落【英灵·不动明王套装】！',
+    bg: 'forest_arena',
+    hubPos: { xPct: 56, yPct: 37 },
+    bossName: '瘟疫妖王',
+    expReward: 5500,
+    desc: '2011官方资料库第3关（对应 xt_img09 梦魇林道→树海深处）！共3个据点，击败【瘟疫妖王】掉落【英灵·不动明王套装】！',
     setDropName: '英灵·不动明王套装',
     setId: 'valhalla_aegis',
-    stoneReward: 2800,
-    waves: [
-      [
-        makeEnemy('vh26_1', '傀儡宗师·蝎', '据点1先锋', 22, 'sasori', ['puppet', 'mud_wall'], 'tank'),
-        makeEnemy('vh26_2', '爆破艺术·迪达拉', '据点2中坚', 24, 'deidara', ['detonating_clay', 'bomb'], 'speed'),
-        makeEnemy('vh26_boss', '嗜血魔魂·宇智波鼬', '★第4据点首领', 27, 'itachi', ['liquor', 'fireball', 'death_mirage', 'substitution'], 'boss'),
-      ],
+    stoneReward: 2900,
+    strongholds: [
+      {
+        index: 1,
+        name: '第1据点·梦魇林道',
+        levelRange: 'Lv.22-25',
+        ...TACTICAL_NODE_COORDS[0],
+        enemies: [
+          makeEnemy('vh26_1a', '怪力医忍·樱', '林道斥候', 20, 'sakura', ['great_strength', 'pre_healing'], 'balanced'),
+          makeEnemy('vh26_1b', '砂铁防壁·我爱罗', '林道守将', 22, 'gaara', ['windstorm_array', 'mud_wall'], 'tank'),
+          makeEnemy('vh26_1c', '日向宗家·雏田', '林道统领', 23, 'hinata', ['eight_trigrams', 'pre_healing'], 'dodge'),
+        ],
+      },
+      {
+        index: 2,
+        name: '第2据点·树海深处',
+        levelRange: 'Lv.25-27',
+        ...TACTICAL_NODE_COORDS[2],
+        enemies: [
+          makeEnemy('vh26_2a', '爆破鬼才·迪达拉', '树海爆破手', 24, 'deidara', ['detonating_clay', 'bomb'], 'speed'),
+          makeEnemy('vh26_2b', '神枪副官·市丸银', '树海暗杀者', 25, 'gin_ichimaru', ['assassinate', 'quickstep'], 'speed'),
+          makeEnemy('vh26_2c', '拷贝督军·卡卡西', '树海守将', 26, 'kakashi', ['chidori', 'mud_wall', 'substitution'], 'balanced'),
+        ],
+      },
+      {
+        index: 3,
+        name: '第3据点·瘴气王座',
+        levelRange: 'Lv.27-30',
+        ...TACTICAL_NODE_COORDS[4],
+        enemies: [
+          makeEnemy('vh26_3a', '剧毒百机·蝎', '瘴气左护法', 26, 'sasori', ['puppet', 'bomb', 'mud_wall'], 'tank'),
+          makeEnemy('vh26_3b', '咒印暴走·佐助', '瘴气右护法', 27, 'sasuke_hebi', ['cursed_seal', 'chidori', 'balsam'], 'speed'),
+          makeEnemy('vh26_boss', '瘟疫妖王·蝎真身', '★第3据点首领', 29, 'sasori', ['puppet', 'assassinate', 'death_mirage', 'creation_rebirth'], 'boss', 'bat_pet'),
+        ],
+      },
     ],
+    waves: [],
+  },
+  {
+    id: 'vh_36',
+    name: '36级挑战关卡·血色草原',
+    shortName: '血色草原 Lv.36',
+    levelReq: 28,
+    bg: 'valley_waterfall',
+    hubPos: { xPct: 62, yPct: 72 },
+    bossName: '嗜血魔魂',
+    expReward: 8500,
+    desc: '1:1 复刻新浪2011卷轴截图【血色草原】！共4个据点，通关奖励8500经验与【英灵·不动明王套装】！',
+    setDropName: '英灵·不动明王套装',
+    setId: 'valhalla_aegis',
+    stoneReward: 4400,
+    strongholds: [
+      {
+        index: 1,
+        name: '第1据点·血雾河滩',
+        levelRange: 'Lv.32-34',
+        ...TACTICAL_NODE_COORDS[0],
+        enemies: [
+          makeEnemy('vh36_1a', '雾隐冰刃·露琪亚', '河滩先锋', 32, 'rukia', ['mist_hide', 'crystal_blade'], 'dodge'),
+          makeEnemy('vh36_1b', '起爆粘土·迪达拉', '河滩游击', 33, 'deidara', ['detonating_clay', 'bomb'], 'speed'),
+          makeEnemy('vh36_1c', '五代怪力·纲手', '河滩统领', 34, 'tsunade', ['great_strength', 'pre_healing'], 'tank'),
+        ],
+      },
+      {
+        index: 2,
+        name: '第2据点·断桥木寨',
+        levelRange: 'Lv.34-36',
+        ...TACTICAL_NODE_COORDS[2],
+        enemies: [
+          makeEnemy('vh36_2a', '豹王虚闪·葛力姆乔', '木寨狂战士', 35, 'grimmjow', ['bloodboil', 'lotus', 'eight_gates'], 'speed'),
+          makeEnemy('vh36_2b', '冰轮队长·冬狮郎', '木寨控场', 36, 'hitsugaya', ['crystal_blade', 'giant_waterfall', 'prayer'], 'dodge'),
+        ],
+      },
+      {
+        index: 3,
+        name: '第3据点·荒原高台',
+        levelRange: 'Lv.36-38',
+        ...TACTICAL_NODE_COORDS[3],
+        enemies: [
+          makeEnemy('vh36_3a', '修罗剑鬼·更木剑八', '高台猛将', 37, 'kenpachi', ['bloodboil', 'great_strength', 'eight_gates'], 'speed'),
+          makeEnemy('vh36_3b', '金色飞雷·波风水门', '高台统帅', 38, 'minato', ['flying_thunder_god', 'rasengan', 'substitution'], 'dodge'),
+        ],
+      },
+      {
+        index: 4,
+        name: '第4据点·嗜血魔窟',
+        levelRange: 'Lv.38-40',
+        ...TACTICAL_NODE_COORDS[4],
+        enemies: [
+          makeEnemy('vh36_4a', '月读幻影·宇智波鼬', '魔窟近卫', 39, 'itachi', ['liquor', 'fireball', 'death_mirage'], 'speed'),
+          makeEnemy('vh36_boss', '嗜血魔魂·假面一护', '★第4据点首领', 41, 'hollow_ichigo', ['bloodboil', 'quickstep', 'chidori', 'eight_gates', 'creation_rebirth'], 'boss'),
+        ],
+      },
+    ],
+    waves: [],
   },
   {
     id: 'vh_46',
-    name: '46级挑战关卡·虚夜十刃神殿',
+    name: '46级挑战关卡·朽木庄园',
+    shortName: '朽木庄园 Lv.46',
     levelReq: 38,
     bg: 'las_noches',
-    desc: '挑战剑八、乌尔奇奥拉与蓝染三人车轮战！必掉高阶绿色套装与幸运宝石！',
+    hubPos: { xPct: 81, yPct: 48 },
+    bossName: '蛊惑妖使',
+    expReward: 12500,
+    desc: '2011官方资料库第5关终极副本！共5个据点，通关奖励12500经验与顶级绿色【竞技·天下第一武道套】！',
     setDropName: '竞技·天下第一武道套',
     setId: 'arena_champion',
-    stoneReward: 6200,
-    waves: [
-      [
-        makeEnemy('vh46_1', '十一番队长·剑八', '狂战剑鬼', 43, 'kenpachi', ['bloodboil', 'great_strength', 'eight_gates'], 'speed'),
-        makeEnemy('vh46_2', '黑翼·乌尔奇奥拉', '第四十刃', 46, 'ulquiorra', ['chidori', 'static_field', 'creation_rebirth'], 'tank'),
-        makeEnemy('vh46_boss', '镜花水月·蓝染', '★虚圈统帅', 50, 'hogyoku_aizen', ['flying_thunder_god', 'five_elements_seal', 'prayer', 'creation_rebirth'], 'boss', 'kurama_cub'),
-      ],
+    stoneReward: 6800,
+    strongholds: [
+      {
+        index: 1,
+        name: '第1据点·庄园外门',
+        levelRange: 'Lv.44-45',
+        ...TACTICAL_NODE_COORDS[0],
+        enemies: [
+          makeEnemy('vh46_1a', '百豪纲手', '外门统领', 44, 'tsunade', ['great_strength', 'creation_rebirth', 'pre_healing'], 'tank'),
+          makeEnemy('vh46_1b', '狂剑剑八', '外门先锋', 45, 'kenpachi', ['bloodboil', 'great_strength', 'eight_gates'], 'speed'),
+        ],
+      },
+      {
+        index: 2,
+        name: '第2据点·枯水回廊',
+        levelRange: 'Lv.45-47',
+        ...TACTICAL_NODE_COORDS[1],
+        enemies: [
+          makeEnemy('vh46_2a', '冰天冬狮郎', '回廊镇守', 46, 'hitsugaya', ['crystal_blade', 'bomb', 'prayer'], 'dodge'),
+          makeEnemy('vh46_2b', '黑翼乌尔奇奥拉', '第四十刃', 47, 'ulquiorra', ['chidori', 'static_field', 'creation_rebirth'], 'tank'),
+        ],
+      },
+      {
+        index: 3,
+        name: '第3据点·断魂木桥',
+        levelRange: 'Lv.47-48',
+        ...TACTICAL_NODE_COORDS[2],
+        enemies: [
+          makeEnemy('vh46_3a', '仙法鸣人', '妙木山仙人', 48, 'sage_naruto', ['rasengan', 'gale_palm', 'tailed_beast_heart'], 'speed'),
+        ],
+      },
+      {
+        index: 4,
+        name: '第4据点·轮回高塔',
+        levelRange: 'Lv.48-50',
+        ...TACTICAL_NODE_COORDS[3],
+        enemies: [
+          makeEnemy('vh46_4a', '天道佩恩', '轮回眼神使', 49, 'six_paths_pain', ['five_elements_seal', 'reaper_death_seal', 'windstorm_array'], 'boss'),
+        ],
+      },
+      {
+        index: 5,
+        name: '第5据点·镜花水月殿',
+        levelRange: 'Lv.50-54',
+        ...TACTICAL_NODE_COORDS[4],
+        enemies: [
+          makeEnemy('vh46_5a', '神枪市丸银', '庄园贴身副官', 50, 'gin_ichimaru', ['assassinate', 'puppet', 'quickstep'], 'speed'),
+          makeEnemy('vh46_boss', '蛊惑妖使·蓝染惣右介', '★第5据点首领', 53, 'hogyoku_aizen', ['flying_thunder_god', 'five_elements_seal', 'prayer', 'creation_rebirth'], 'boss', 'kurama_cub'),
+        ],
+      },
     ],
+    waves: [],
   },
 ];
+// Populate waves fallback from strongholds so any legacy helper reading .waves works seamlessly
+VALHALLA_STAGES.forEach((st) => {
+  if (st.strongholds && st.strongholds.length > 0) {
+    st.waves = st.strongholds.map((sh) => sh.enemies);
+  }
+});
 
 // ================= 原版 2011 竞技场【年级军阶】设定（学前班→小学→初中→高中→博士，对应小学生/初中生/高中生彩罐！） =================
 export function getArenaRankTitle(points: number): {

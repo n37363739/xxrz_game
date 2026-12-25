@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { preloadAllCoreSprites, type SceneBgKey } from './assets/spriteRegistry';
 import {
   AdventureAndDungeons,
+  ValhallaTacticalExpeditionModal,
   type AdventureMode,
   type CardPrizeOption,
   type JarTypeId,
+  type ValhallaExpeditionState,
 } from './components/AdventureAndDungeons';
 import { BattleStage } from './components/BattleStage';
 import {
@@ -17,7 +19,12 @@ import { CurrencyIcon } from './components/GameIcons';
 import { SaveAndGMModal } from './components/SaveAndGMModal';
 import { SkillsPanel } from './components/SkillsPanel';
 import { SynthesisHut } from './components/SynthesisHut';
-import { TownStreetScene } from './components/TownStreetScene';
+import { TownStreetScene, getSceneDisplayTitle } from './components/TownStreetScene';
+import {
+  BatchWildAttackModal,
+  TownSystemsModal,
+  type TownSystemWindowMode,
+} from './components/TownSystemsModal';
 import {
   ACTIVE_EQUIP_SLOTS,
   CONSUMABLE_MAP,
@@ -35,7 +42,12 @@ import {
 } from './data/itemsAndPets';
 import { OUTFITS, OUTFIT_MAP } from './data/outfits';
 import { PN1_QUESTS, type GameWindowId, type QuestDef } from './data/quests';
-import { WORLD_ZONES, getArenaRankTitle, getLasNochesEnemy } from './data/worlds';
+import {
+  WORLD_ZONES,
+  getArenaRankTitle,
+  getLasNochesEnemy,
+  villageToSceneId,
+} from './data/worlds';
 import {
   buildEnemyFighter,
   buildPlayerFighter,
@@ -57,6 +69,7 @@ import {
   getSynthesisPreview,
 } from './engine/statsAndSynth';
 import type {
+  ActiveSceneId,
   EnemyTemplate,
   EquipSlot,
   GameState,
@@ -73,18 +86,21 @@ interface ActiveBattleContext {
   bgType: SceneBgKey;
   leftTeam: BattleFighter[];
   rightTeam: BattleFighter[];
-  kind: 'wild' | 'las_noches' | 'valhalla' | 'arena';
+  kind: 'wild' | 'las_noches' | 'valhalla' | 'valhalla_node' | 'arena' | 'tournament';
   meta: {
     enemy?: EnemyTemplate;
     zoneId?: string;
     bonusMult?: number;
     floor?: number;
     valhallaStage?: ValhallaStage;
+    valhallaNodeIdx?: number;
     hardMode?: boolean;
     arenaRivalId?: string;
     arenaRank?: number;
     medals?: number;
     coupons?: number;
+    tourneyRoundLabel?: string;
+    tourneyIsFinal?: boolean;
   };
   result?: {
     winner: 'left' | 'right';
@@ -100,6 +116,12 @@ export function App() {
   });
 
   const [openWindow, setOpenWindow] = useState<GameWindowId | null>(null);
+  const [selectedValhallaStageId, setSelectedValhallaStageId] = useState<string | null>(null);
+  const [valhallaExpedition, setValhallaExpedition] = useState<ValhallaExpeditionState | null>(null);
+  const [batchWildTarget, setBatchWildTarget] = useState<{
+    enemy: EnemyTemplate;
+    zoneId: string;
+  } | null>(null);
   const [quickNavCollapsed, setQuickNavCollapsed] = useState(false);
   const [questNavCollapsed, setQuestNavCollapsed] = useState(false);
   const [questNavTab, setQuestNavTab] = useState<'active' | 'daily' | 'all'>('active');
@@ -110,8 +132,8 @@ export function App() {
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [worldLog, setWorldLog] = useState<string[]>([
-    '[系统] 欢迎回到《小小忍者》1 天使城！点击建筑名称或底部功能栏开启冒险。',
-    '[国家] 卡卡西：背包内的未鉴定装备可点击右侧【全部鉴定】揭晓稀有属性！',
+    '[系统] 欢迎来到《小小忍者》1 单机复刻版！五大忍村、天使城、恶魔城、虚夜宫与英灵殿已全实景开放！',
+    '[提示] 点击右上【世界地图】或城内【前往恶魔城(副本)】可亲临虚夜宫荒漠与英灵殿迷雾尖塔！',
   ]);
 
   const [battleCtx, setBattleCtx] = useState<ActiveBattleContext | null>(null);
@@ -232,6 +254,18 @@ export function App() {
   const consumeOneByRef = (inv: InventoryItem[], refId: string): InventoryItem[] | null => {
     const idx = inv.findIndex((i) => i.kind === 'consumable' && i.refId === refId && i.count > 0);
     if (idx === -1) return null;
+    const copy = [...inv];
+    if (copy[idx].count > 1) {
+      copy[idx] = { ...copy[idx], count: copy[idx].count - 1 };
+    } else {
+      copy.splice(idx, 1);
+    }
+    return copy;
+  };
+
+  const consumeOneItem = (inv: InventoryItem[], uid: string): InventoryItem[] => {
+    const idx = inv.findIndex((i) => i.uid === uid);
+    if (idx === -1) return inv;
     const copy = [...inv];
     if (copy[idx].count > 1) {
       copy[idx] = { ...copy[idx], count: copy[idx].count - 1 };
@@ -967,10 +1001,13 @@ export function App() {
     });
     const poolMats = ['watermelon', 'red_chili', 'anon_card', 'icha_page_3', 'pet_egg_30', 'healing_capsule'];
     const matA = createConsumableItem(poolMats[Math.floor(Math.random() * poolMats.length)], 1);
+    const rareRoll = Math.random();
     const rareOutOrBox =
-      Math.random() < 0.35
-        ? createConsumableItem('blue_outfit_box', 1)
-        : createConsumableItem('exp_seal', 1);
+      rareRoll < 0.45
+        ? createConsumableItem('boss_permit', 1)
+        : rareRoll < 0.72
+          ? createConsumableItem('blue_outfit_box', 1)
+          : createConsumableItem('exp_seal', 1);
 
     return [
       { label: eq1.name, subLabel: `价值${eq1.synthValue} 装备`, item: eq1 },
@@ -1275,62 +1312,243 @@ export function App() {
     );
   };
 
+  // ================= LIVE MULTI-SCENE SWITCHING =================
+  const handleChangeScene = useCallback(
+    (scene: ActiveSceneId, zoneId?: string) => {
+      setState((prev) => ({
+        ...prev,
+        activeScene: scene,
+        currentZoneId: zoneId ?? prev.currentZoneId,
+      }));
+      const nextTitle = getSceneDisplayTitle(
+        scene,
+        state.village,
+        zoneId ?? state.currentZoneId
+      );
+      pushLog(`[场景切换] 已抵达【${nextTitle}】！`);
+    },
+    [pushLog, state.currentZoneId, state.village]
+  );
+
   // ================= BATTLES LAUNCH & SETTLEMENT =================
-  const handleStartWildBattle = (enemy: EnemyTemplate, zoneId: string, bonusMult = 1) => {
-    const cost = bonusMult > 1 ? 5 : 3;
-    if (state.staminaPts < cost) {
-      pushLog(`[行动力不足] 需要 ${cost} 点行动力，点击左上角行动力条 [+] 即可快速补满！`);
-      return;
+  const handleStartWildBattle = (
+    enemy: EnemyTemplate,
+    zoneId: string,
+    bonusMult = 1,
+    useBossPermit = false
+  ) => {
+    if (useBossPermit) {
+      const permitItem = state.inventory.find(
+        (it) => it.kind === 'consumable' && it.refId === 'boss_permit' && it.count > 0
+      );
+      if (!permitItem) {
+        pushLog('[场景BOSS] 需要消耗 1 张【恶魔讨伐证】才能挑战场景BOSS！可在野外探索翻牌或交易市场获取。');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        inventory: consumeOneItem(prev.inventory, permitItem.uid),
+      }));
+      pushLog(`[场景BOSS] 已使用 1 张【恶魔讨伐证】，向场景统领【${enemy.name}】发起讨伐！`);
+    } else {
+      const cost = bonusMult > 1 ? 5 : 3;
+      if (state.staminaPts < cost) {
+        pushLog(`[行动力不足] 需要 ${cost} 点行动力，点击左上角行动力条 [+] 即可快速补满！`);
+        return;
+      }
+      setState((prev) => ({ ...prev, staminaPts: prev.staminaPts - cost }));
     }
+
+    const effectiveMult = useBossPermit ? Math.max(2.4, bonusMult) : bonusMult;
     const zone = WORLD_ZONES.find((z) => z.id === zoneId) ?? WORLD_ZONES[0];
-    setState((prev) => ({ ...prev, staminaPts: prev.staminaPts - cost }));
     const playerF = buildPlayerFighter(state, stats);
     const enemyF = buildEnemyFighter(enemy, 'right');
     setBattleCtx({
       id: `bat_wild_${Date.now()}`,
-      title: `${zone.name.split('（')[0]} · ${enemy.name}`,
+      title: `${zone.name.split('（')[0]} · ${useBossPermit ? '★场景BOSS ' : ''}${enemy.name}`,
       bgType: zone.bg,
       leftTeam: [playerF],
       rightTeam: [enemyF],
       kind: 'wild',
-      meta: { enemy, zoneId, bonusMult },
+      meta: { enemy, zoneId, bonusMult: effectiveMult },
     });
   };
 
+  const handleConfirmBatchWildAttack = (
+    enemy: EnemyTemplate,
+    zoneId: string,
+    count: number
+  ) => {
+    const vpCost = count * 2;
+    const stoneFee = count * 20;
+    if (state.staminaPts < vpCost || state.stones < stoneFee) return;
+    const zone = WORLD_ZONES.find((z) => z.id === zoneId) ?? WORLD_ZONES[0];
+    const expGain = enemy.expReward * count;
+    const stoneGain = enemy.stoneReward * count - stoneFee;
+    const drops: InventoryItem[] = [];
+    const equipCount = Math.max(1, Math.floor(count / 3));
+    for (let i = 0; i < equipCount; i++) {
+      drops.push(
+        generateEquipment(
+          state.level,
+          rollZoneEquipQuality(zone.dropRarityWeights, state.gm.enabled && state.gm.tripleDropRate)
+        )
+      );
+    }
+    if (Math.random() < 0.65) {
+      drops.push(createConsumableItem('boss_permit', 1));
+    }
+
+    setState((prev) => {
+      const lv = addExpAndLevelUp(prev, expGain);
+      let inv = prev.inventory;
+      drops.forEach((d) => {
+        inv = addOrStackItem(inv, d);
+      });
+      return {
+        ...prev,
+        staminaPts: prev.staminaPts - vpCost,
+        level: lv.nextLevel,
+        exp: lv.nextExp,
+        stones: prev.stones + stoneGain,
+        inventory: inv,
+        questCounters: {
+          ...prev.questCounters,
+          monstersDefeated: prev.questCounters.monstersDefeated + count,
+        },
+      };
+    });
+    setBatchWildTarget(null);
+    pushLog(
+      `[连续攻击] 连续讨伐【${enemy.name}】×${count}次完成！获得 +${expGain}经验、净得 +${stoneGain}石子与 ${drops.length} 件战利品！`
+    );
+  };
+
+  // 2011 浦原喜助虚夜宫跳层入场 & 150层累进经验池
+  const handleEnterLasNochesAtFloor = (startFloor: 1 | 51 | 101) => {
+    if (startFloor === 1) {
+      const fee = state.stones >= 1000 ? 1000 : 0;
+      setState((prev) => ({
+        ...prev,
+        activeScene: 'las_noches_exterior',
+        stones: prev.stones - fee,
+        lasNochesActiveFloor: 0,
+        lasNochesPendingExp: Math.max(prev.lasNochesPendingExp ?? 0, 120),
+      }));
+      pushLog('[虚夜宫] 浦原喜助已打开黑腔通道，抵达【虚夜宫外圈】第 1 层起点！');
+      return;
+    }
+    const goldCost = startFloor === 51 ? 20 : 50;
+    if (state.gold < goldCost) {
+      pushLog(`[虚夜宫] 金子不足 ${goldCost} 枚，无法直通第 ${startFloor} 层！`);
+      return;
+    }
+    const baseFloor = startFloor - 1;
+    let retainedExp = 0;
+    for (let f = 1; f <= baseFloor; f++) {
+      retainedExp += Math.round(getLasNochesEnemy(f).expReward * 0.45);
+    }
+    setState((prev) => ({
+      ...prev,
+      activeScene: 'las_noches_exterior',
+      gold: prev.gold - goldCost,
+      lasNochesActiveFloor: baseFloor,
+      lasNochesPendingExp: (prev.lasNochesPendingExp ?? 0) + retainedExp,
+    }));
+    pushLog(
+      `[虚夜宫] 浦原喜助开启直通传送至第 ${startFloor} 层，并保底注入前 ${baseFloor} 层累积经验 +${retainedExp}！`
+    );
+  };
+
   const handleStartLasNoches = (floor: number) => {
-    const enemy = getLasNochesEnemy(floor);
+    const clamped = Math.max(1, Math.min(150, floor));
+    const enemy = getLasNochesEnemy(clamped);
     const playerF = buildPlayerFighter(state, stats);
     setBattleCtx({
-      id: `bat_ln_${floor}_${Date.now()}`,
-      title: `恶魔城·虚夜宫 第 ${floor} 层`,
+      id: `bat_ln_${clamped}_${Date.now()}`,
+      title: `虚夜宫内殿 · 第 ${clamped} / 150 层`,
       bgType: 'las_noches',
       leftTeam: [playerF],
       rightTeam: [buildEnemyFighter(enemy, 'right')],
       kind: 'las_noches',
-      meta: { floor, enemy },
+      meta: { floor: clamped, enemy },
     });
   };
 
-  const handleSweepLasNoches = () => {
-    if (state.lasNochesFloor <= 0) return;
-    const stones = state.lasNochesFloor * 190;
-    const exp = state.lasNochesFloor * 125;
-    const coupons = Math.max(15, state.lasNochesFloor * 5);
+  const handleAutoClimbLasNoches = (tier: 1 | 2 | 3) => {
+    const goldCost = tier === 1 ? 28 : tier === 2 ? 58 : 91;
+    const reqFaux = tier === 1 ? 0 : tier === 2 ? 1 : 2;
+    const climbCount = tier === 1 ? 5 : tier === 2 ? 10 : 20;
+
+    if (state.fauxBodies < reqFaux) {
+      sfx.playFail();
+      pushLog(`[虚夜宫自动挑战] 自动挑战${tier}次要求身上至少拥有 ${reqFaux} 个【义骸】！`);
+      return;
+    }
+    if (state.gold < goldCost) {
+      sfx.playFail();
+      pushLog(`[虚夜宫自动挑战] 金子不足 ${goldCost} 枚！`);
+      return;
+    }
+
+    const startFl = (state.lasNochesActiveFloor ?? 0) > 0 ? (state.lasNochesActiveFloor ?? 0) : state.lasNochesFloor;
+    const targetFl = Math.min(150, startFl + climbCount);
+    if (targetFl <= startFl) {
+      pushLog('[虚夜宫] 已抵达虚夜宫 150 层之巅，请点击【领奖走人】结算全额经验！');
+      return;
+    }
+
+    sfx.playSuccessFanfare();
+    let totalPoolExp = 0;
+    let totalStones = 0;
+    const drops: InventoryItem[] = [];
+    for (let f = startFl + 1; f <= targetFl; f++) {
+      const en = getLasNochesEnemy(f);
+      totalPoolExp += en.expReward;
+      totalStones += en.stoneReward;
+      if (f % 10 === 0) {
+        drops.push(createConsumableItem(f >= 40 ? 'orange_outfit_box' : 'blue_outfit_box', 1));
+      }
+    }
+
     setState((prev) => {
-      const lv = addExpAndLevelUp(prev, exp);
+      let inv = prev.inventory;
+      drops.forEach((d) => {
+        inv = addOrStackItem(inv, d);
+      });
+      return {
+        ...prev,
+        activeScene: 'las_noches_exterior',
+        gold: prev.gold - goldCost,
+        stones: prev.stones + totalStones,
+        lasNochesActiveFloor: targetFl,
+        lasNochesFloor: Math.max(prev.lasNochesFloor, targetFl),
+        lasNochesPendingExp: (prev.lasNochesPendingExp ?? 0) + totalPoolExp,
+        inventory: inv,
+      };
+    });
+    pushLog(
+      `[虚夜宫自动挂机] 一路连破至第 ${targetFl} 层！累积经验池新增 +${totalPoolExp} EXP、获得 +${totalStones} 石子！`
+    );
+  };
+
+  const handleClaimLasNochesExp = () => {
+    const pool = state.lasNochesPendingExp ?? 0;
+    if (pool <= 0) return;
+    setState((prev) => {
+      const lv = addExpAndLevelUp(prev, pool);
       return {
         ...prev,
         level: lv.nextLevel,
         exp: lv.nextExp,
-        stones: prev.stones + stones,
-        coupons: prev.coupons + coupons,
+        lasNochesActiveFloor: 0,
+        lasNochesPendingExp: 0,
       };
     });
-    pushLog(
-      `[虚夜宫扫荡] 自动挑战前 ${state.lasNochesFloor} 层：+${exp}经验、+${stones}石子、+${coupons}礼券！`
-    );
+    pushLog(`[虚夜宫领奖走人] 成功全额提取虚夜宫累积经验 +${pool.toLocaleString()} EXP！`);
   };
 
+  // 2011 英灵殿多据点推进战术地图
   const handleStartValhalla = (
     stage: ValhallaStage,
     companions: EnemyTemplate[],
@@ -1338,27 +1556,217 @@ export function App() {
   ) => {
     const playerF = buildPlayerFighter(state, stats);
     const allyFighters = companions.map((c) => buildEnemyFighter(c, 'left'));
-    const rawEnemies = stage.waves[0];
-    const enemyFighters = rawEnemies.map((e) => {
-      const scaled = hardMode
+    setOpenWindow(null);
+    setValhallaExpedition({
+      stage,
+      hardMode,
+      clearedNodeIdx: 0,
+      party: [playerF, ...allyFighters],
+    });
+    pushLog(
+      `[英灵殿] 率领三人小队踏入【${stage.name}】关卡地图（共 ${stage.strongholds?.length ?? 1} 个据点），请点击绿色双剑据点推进！`
+    );
+  };
+
+  const handleChallengeValhallaStronghold = (nodeIdx: number) => {
+    if (!valhallaExpedition) return;
+    const sh = valhallaExpedition.stage.strongholds?.[nodeIdx];
+    if (!sh) return;
+    const aliveParty = valhallaExpedition.party
+      .filter((p) => p.hp > 0)
+      .map((p) => ({ ...p, cooldowns: {}, status: { ...p.status } }));
+    if (aliveParty.length === 0) return;
+
+    const enemyFighters = sh.enemies.map((e) => {
+      const scaled = valhallaExpedition.hardMode
         ? {
             ...e,
-            hp: Math.round(e.hp * 1.35),
-            minAtk: Math.round(e.minAtk * 1.28),
-            maxAtk: Math.round(e.maxAtk * 1.28),
+            hp: Math.round(e.hp * 1.32),
+            minAtk: Math.round(e.minAtk * 1.25),
+            maxAtk: Math.round(e.maxAtk * 1.25),
           }
         : e;
       return buildEnemyFighter(scaled, 'right');
     });
+
     setBattleCtx({
-      id: `bat_vh_${Date.now()}`,
-      title: `${stage.name}${hardMode ? ' [困难]' : ''}`,
-      bgType: stage.bg,
-      leftTeam: [playerF, ...allyFighters],
+      id: `bat_vhnode_${nodeIdx}_${Date.now()}`,
+      title: `${valhallaExpedition.stage.name} · ${sh.name}`,
+      bgType: valhallaExpedition.stage.bg,
+      leftTeam: aliveParty,
       rightTeam: enemyFighters,
-      kind: 'valhalla',
-      meta: { valhallaStage: stage, hardMode },
+      kind: 'valhalla_node',
+      meta: {
+        valhallaStage: valhallaExpedition.stage,
+        valhallaNodeIdx: nodeIdx,
+        hardMode: valhallaExpedition.hardMode,
+      },
     });
+  };
+
+  const handlePromoteValhallaPartyMember = (memberIdx: number) => {
+    setValhallaExpedition((prev) => {
+      if (!prev || memberIdx <= 0 || memberIdx >= prev.party.length) return prev;
+      const nextParty = [...prev.party];
+      const [picked] = nextParty.splice(memberIdx, 1);
+      nextParty.unshift(picked);
+      return { ...prev, party: nextParty };
+    });
+    pushLog('[英灵殿编队] 队长已调整下一据点小队先锋出场顺序！');
+  };
+
+  // ================= 4 NEW 2011 TOWN SYSTEMS HANDLERS =================
+  const handleStartTraining = (hours: number, enhanced: boolean) => {
+    const stoneCost = hours * 100 * Math.max(1, Math.floor(state.level / 4));
+    const baseExp = Math.round(hours * (320 + state.level * 145));
+    if (enhanced) {
+      if (state.coupons < 20) {
+        sfx.playFail();
+        pushLog('[训练大厅] 礼券不足 20，无法开启双倍强化训练！');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        coupons: prev.coupons - 20,
+        hallTraining: {
+          startedAt: Date.now(),
+          durationHours: hours,
+          enhanced: true,
+          expReward: baseExp * 2,
+        },
+      }));
+      pushLog(`[训练大厅] 开启 ${hours} 小时★双倍强化修炼（预计收获 +${baseExp * 2} 经验）！`);
+      return;
+    }
+    if (state.stones < stoneCost) {
+      sfx.playFail();
+      pushLog(`[训练大厅] 石子不足 ${stoneCost}！`);
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      stones: prev.stones - stoneCost,
+      hallTraining: {
+        startedAt: Date.now(),
+        durationHours: hours,
+        enhanced: false,
+        expReward: baseExp,
+      },
+    }));
+    pushLog(`[训练大厅] 开启 ${hours} 小时普通修炼（预计收获 +${baseExp} 经验）！`);
+  };
+
+  const handleFinishTrainingNow = () => {
+    const sess = state.hallTraining;
+    if (!sess) return;
+    setState((prev) => {
+      const lv = addExpAndLevelUp(prev, sess.expReward);
+      return {
+        ...prev,
+        level: lv.nextLevel,
+        exp: lv.nextExp,
+        hallTraining: null,
+      };
+    });
+    pushLog(`[训练完成] 大厅修炼圆满结束，获得经验 +${sess.expReward.toLocaleString()} EXP！`);
+  };
+
+  const handleCancelTraining = () => {
+    setState((prev) => ({ ...prev, hallTraining: null }));
+    pushLog('[训练大厅] 已放弃当前修炼。');
+  };
+
+  const handleBuyMarketItem = (
+    item: InventoryItem,
+    priceStones: number,
+    priceGold: number
+  ): boolean => {
+    if (state.stones < priceStones || state.gold < priceGold) return false;
+    setState((prev) => {
+      const collected =
+        item.kind === 'outfit' && !prev.collectedOutfitIds.includes(item.refId)
+          ? [...prev.collectedOutfitIds, item.refId]
+          : prev.collectedOutfitIds;
+      return {
+        ...prev,
+        stones: prev.stones - priceStones,
+        gold: prev.gold - priceGold,
+        collectedOutfitIds: collected,
+        inventory: addOrStackItem(prev.inventory, item),
+      };
+    });
+    pushLog(`[交易市场] 购入【${item.name}】！`);
+    return true;
+  };
+
+  const handleConsignItem = (
+    itemUid: string,
+    priceStones: number,
+    priceGold: number
+  ): boolean => {
+    const target = state.inventory.find((i) => i.uid === itemUid);
+    if (!target) return false;
+    const singleCopy: InventoryItem = { ...target, uid: `csn_it_${Date.now()}`, count: 1 };
+    setState((prev) => ({
+      ...prev,
+      inventory: consumeOneItem(prev.inventory, itemUid),
+      consignedItems: [
+        ...(prev.consignedItems ?? []),
+        {
+          id: `lst_${Date.now()}`,
+          item: singleCopy,
+          priceStones,
+          priceGold,
+          listedAt: Date.now(),
+        },
+      ],
+    }));
+    pushLog(`[交易市场] 已将【${target.name}】以 ${priceStones} 石子挂牌寄售！`);
+    return true;
+  };
+
+  const handleCancelOrSettleConsign = (listingId: string, simulateSold: boolean) => {
+    const entry = (state.consignedItems ?? []).find((c) => c.id === listingId);
+    if (!entry) return;
+    setState((prev) => ({
+      ...prev,
+      stones: simulateSold ? prev.stones + entry.priceStones : prev.stones,
+      gold: simulateSold ? prev.gold + entry.priceGold : prev.gold,
+      inventory: simulateSold ? prev.inventory : addOrStackItem(prev.inventory, entry.item),
+      consignedItems: (prev.consignedItems ?? []).filter((c) => c.id !== listingId),
+    }));
+    if (simulateSold) {
+      pushLog(`[市场收入] 寄售的【${entry.item.name}】成交，入账 +${entry.priceStones} 石子！`);
+    }
+  };
+
+  const handleFightTournamentMatch = (
+    enemy: EnemyTemplate,
+    roundLabel: string,
+    isFinal: boolean
+  ) => {
+    const playerF = buildPlayerFighter(state, stats);
+    setBattleCtx({
+      id: `bat_tourney_${Date.now()}`,
+      title: `世界比武大会 · ${roundLabel}`,
+      bgType: 'arena_dojo',
+      leftTeam: [playerF],
+      rightTeam: [buildEnemyFighter(enemy, 'right')],
+      kind: 'tournament',
+      meta: { enemy, tourneyRoundLabel: roundLabel, tourneyIsFinal: isFinal },
+    });
+  };
+
+  const handleBetTournament = (costStones: number, won: boolean, fighterName: string) => {
+    setState((prev) => ({
+      ...prev,
+      stones: won ? prev.stones + costStones : prev.stones - costStones,
+    }));
+    pushLog(
+      won
+        ? `[比武押注] 押中【${fighterName}】晋级，净赚 +${costStones} 石子！`
+        : `[比武押注] 押注【${fighterName}】未中，损失 ${costStones} 石子。`
+    );
   };
 
   const handleStartArena = (
@@ -1388,17 +1796,31 @@ export function App() {
         if (winner === 'right') {
           let loseMsg =
             '战斗惜败！建议前往【合成屋】提升外套/灵宠、去【铸造屋】强化兵甲或调整【技能克制流派】后再战！';
-          setState((prev) => {
-            if (curr.kind === 'las_noches' && prev.fauxBodies > 0) {
-              return { ...prev, fauxBodies: prev.fauxBodies - 1 };
-            }
-            if (curr.kind === 'arena') {
-              return { ...prev, arenaWinStreak: 0 };
-            }
-            return prev;
-          });
           if (curr.kind === 'las_noches') {
-            loseMsg = '虚夜宫挑战失利！已自动消耗 1 具【义骸】免除掉层惩罚，可调整技能后继续挑战本层！';
+            if (state.fauxBodies > 0) {
+              loseMsg =
+                '虚夜宫挑战失利！已自动消耗 1 具【义骸】保住全部累积经验池与当前层数，可调整技能后继续冲层！';
+              setState((prev) => ({ ...prev, fauxBodies: Math.max(0, prev.fauxBodies - 1) }));
+            } else {
+              const halfExp = Math.floor((state.lasNochesPendingExp ?? 0) * 0.5);
+              loseMsg = `虚夜宫挑战失利且无【义骸】替死！按原版规则本次闯关截止，累积经验减半结算 (+${halfExp} EXP)，已退回入口！`;
+              setState((prev) => {
+                const lv = addExpAndLevelUp(prev, halfExp);
+                return {
+                  ...prev,
+                  level: lv.nextLevel,
+                  exp: lv.nextExp,
+                  lasNochesActiveFloor: 0,
+                  lasNochesPendingExp: 0,
+                };
+              });
+            }
+          } else if (curr.kind === 'valhalla_node') {
+            loseMsg = '英灵殿小队全员力竭！按原版离开规则已被传送回主城，请强化装备后再率队闯关！';
+            setValhallaExpedition(null);
+            setState((prev) => ({ ...prev, activeScene: villageToSceneId(prev.village) }));
+          } else if (curr.kind === 'arena') {
+            setState((prev) => ({ ...prev, arenaWinStreak: 0 }));
           }
           pushLog(`[战斗] ${loseMsg}`);
           return { ...curr, result: { winner, summary: loseMsg } };
@@ -1421,8 +1843,8 @@ export function App() {
             )
           );
           lootItems.push(eqDrop);
-          if (Math.random() < 0.35) {
-            const matPool = ['watermelon', 'red_chili', 'icha_page_3', 'anon_card', 'enhance_stone'];
+          if (Math.random() < 0.42) {
+            const matPool = ['boss_permit', 'watermelon', 'red_chili', 'icha_page_3', 'anon_card', 'enhance_stone'];
             lootItems.push(
               createConsumableItem(matPool[Math.floor(Math.random() * matPool.length)], 1)
             );
@@ -1449,48 +1871,109 @@ export function App() {
           });
         } else if (curr.kind === 'las_noches' && curr.meta.floor && curr.meta.enemy) {
           const f = curr.meta.floor;
-          const isBoss = f % 5 === 0;
+          const isBoss = f % 10 === 0;
           const expGain = curr.meta.enemy.expReward;
-          const stoneGain = curr.meta.enemy.stoneReward + f * 55;
-          const couponGain = isBoss ? 85 : 22;
-          const goldGain = isBoss ? 40 : 6;
+          const stoneGain = curr.meta.enemy.stoneReward + f * 45;
+          const couponGain = isBoss ? 90 : 18;
+          const goldGain = isBoss ? 35 : 5;
           if (isBoss) {
             lootItems.push(
-              createConsumableItem(f >= 20 ? 'orange_outfit_box' : 'blue_outfit_box', 1)
+              createConsumableItem(f >= 30 ? 'orange_outfit_box' : 'blue_outfit_box', 1)
             );
           } else {
-            lootItems.push(generateEquipment(state.level, f >= 25 ? 'orange_3s' : 'blue_2s'));
+            lootItems.push(generateEquipment(state.level, f >= 30 ? 'orange_3s' : 'blue_2s'));
           }
-          summary = `突破虚夜宫第 ${f} 层！经验 +${expGain} · 石子 +${stoneGain} · 礼券 +${couponGain} · 金子 +${goldGain}！`;
+          const nextPool = (state.lasNochesPendingExp ?? 0) + expGain;
+          summary = `突破虚夜宫第 ${f} 层！本层 +${expGain} 经验已滚入累积池（共 ${nextPool} EXP，可继续冲层或领奖走人）· 石子 +${stoneGain} · 金子 +${goldGain}！`;
 
           setState((prev) => {
-            const lv = addExpAndLevelUp(prev, expGain);
             let inv = prev.inventory;
             lootItems.forEach((li) => {
               inv = addOrStackItem(inv, li);
             });
             return {
               ...prev,
-              level: lv.nextLevel,
-              exp: lv.nextExp,
               stones: prev.stones + stoneGain,
               coupons: prev.coupons + couponGain,
               gold: prev.gold + goldGain,
+              lasNochesActiveFloor: f,
               lasNochesFloor: Math.max(prev.lasNochesFloor, f),
+              lasNochesPendingExp: (prev.lasNochesPendingExp ?? 0) + expGain,
               inventory: inv,
             };
           });
-        } else if (curr.kind === 'valhalla' && curr.meta.valhallaStage) {
+        } else if (
+          curr.kind === 'valhalla_node' &&
+          curr.meta.valhallaStage &&
+          typeof curr.meta.valhallaNodeIdx === 'number'
+        ) {
           const st = curr.meta.valhallaStage;
+          const nodeIdx = curr.meta.valhallaNodeIdx;
+          const totalNodes = st.strongholds?.length ?? 1;
+          const isFinalNode = nodeIdx + 1 >= totalNodes;
           const hard = Boolean(curr.meta.hardMode);
-          const setPiece = generateEquipment(state.level, 'green_set', undefined, st.setId);
-          lootItems.push(setPiece);
-          if (hard) {
-            lootItems.push(generateEquipment(state.level, 'gold_4s'));
+
+          if (!isFinalNode) {
+            summary = `攻克【据点 ${nodeIdx + 1}/${totalNodes}】！小队全体存活成员已自动恢复 +20% 体力与 +50% 查克拉，请在关卡地图继续进攻下一据点！`;
+            setValhallaExpedition((prev) => {
+              if (!prev) return null;
+              const recoveredParty = prev.party.map((pf) => {
+                if (pf.hp <= 0) return pf;
+                return {
+                  ...pf,
+                  hp: Math.min(pf.maxHp, pf.hp + Math.round(pf.maxHp * 0.2)),
+                  chakra: Math.min(pf.maxChakra, pf.chakra + Math.round(pf.maxChakra * 0.5)),
+                };
+              });
+              return {
+                ...prev,
+                clearedNodeIdx: nodeIdx + 1,
+                party: recoveredParty,
+              };
+            });
+          } else {
+            const setPiece = generateEquipment(state.level, 'green_set', undefined, st.setId);
+            lootItems.push(setPiece);
+            if (hard) {
+              lootItems.push(generateEquipment(state.level, 'gold_4s'));
+            }
+            const stoneGain = Math.round(st.stoneReward * (hard ? 1.6 : 1));
+            const expGain = st.expReward ?? 3000;
+            summary = `★ 英灵殿【${st.name}】全据点通关！获得 +${expGain} 经验、+${stoneGain} 石子与绿色套装【${setPiece.name}】！`;
+            setValhallaExpedition(null);
+
+            setState((prev) => {
+              const lv = addExpAndLevelUp(prev, expGain);
+              let inv = prev.inventory;
+              lootItems.forEach((li) => {
+                inv = addOrStackItem(inv, li);
+              });
+              return {
+                ...prev,
+                level: lv.nextLevel,
+                exp: lv.nextExp,
+                stones: prev.stones + stoneGain,
+                coupons: prev.coupons + 55,
+                valhallaDailyLeft: Math.max(0, (prev.valhallaDailyLeft ?? 3) - 1),
+                inventory: inv,
+                questCounters: {
+                  ...prev.questCounters,
+                  monstersDefeated: prev.questCounters.monstersDefeated + totalNodes * 2,
+                },
+              };
+            });
           }
-          const stoneGain = Math.round(st.stoneReward * (hard ? 1.6 : 1));
-          const expGain = 320 + st.levelReq * 26;
-          summary = `英灵殿通关！获得绿色套装【${setPiece.name}】与 +${stoneGain} 石子！`;
+        } else if (curr.kind === 'tournament' && curr.meta.enemy) {
+          const isFinal = Boolean(curr.meta.tourneyIsFinal);
+          const expGain = curr.meta.enemy.expReward;
+          const stoneGain = curr.meta.enemy.stoneReward;
+          const goldBonus = isFinal ? 60 : 12;
+          if (isFinal) {
+            lootItems.push(createConsumableItem('orange_outfit_box', 1));
+          }
+          summary = isFinal
+            ? `★ 荣登本届【世界比武大会·总冠军】！赢取 +${expGain} 经验、+${stoneGain} 石子、+${goldBonus} 金子与传说橙衣礼盒！`
+            : `世界比武大会【${curr.meta.tourneyRoundLabel}】晋级！获得 +${expGain} 经验、+${stoneGain} 石子、+${goldBonus} 金子！`;
 
           setState((prev) => {
             const lv = addExpAndLevelUp(prev, expGain);
@@ -1503,12 +1986,10 @@ export function App() {
               level: lv.nextLevel,
               exp: lv.nextExp,
               stones: prev.stones + stoneGain,
-              coupons: prev.coupons + 55,
+              gold: prev.gold + goldBonus,
+              medals: prev.medals + (isFinal ? 50 : 20),
+              tournamentWins: isFinal ? (prev.tournamentWins ?? 0) + 1 : prev.tournamentWins,
               inventory: inv,
-              questCounters: {
-                ...prev.questCounters,
-                monstersDefeated: prev.questCounters.monstersDefeated + 3,
-              },
             };
           });
         } else if (curr.kind === 'arena' && curr.meta.arenaRank) {
@@ -1541,7 +2022,16 @@ export function App() {
         return { ...curr, result: { winner, summary, lootItems } };
       });
     },
-    [pushLog, state.arenaRank, state.arenaWinStreak, state.gm.enabled, state.gm.tripleDropRate, state.level]
+    [
+      pushLog,
+      state.arenaRank,
+      state.arenaWinStreak,
+      state.fauxBodies,
+      state.gm.enabled,
+      state.gm.tripleDropRate,
+      state.lasNochesPendingExp,
+      state.level,
+    ]
   );
 
   // Chat submit handler
@@ -1601,14 +2091,37 @@ export function App() {
     openWindow === 'jars' ||
     openWindow === 'slaves';
 
+  const isTownSystemWindow =
+    openWindow === 'training' ||
+    openWindow === 'market' ||
+    openWindow === 'tournament' ||
+    openWindow === 'rankings';
+
+  const activeScene: ActiveSceneId =
+    state.activeScene ?? villageToSceneId(state.village);
+
+  const isTownOrVillageScene =
+    activeScene === 'angel_city' ||
+    activeScene === 'fire_village' ||
+    activeScene === 'wind_village' ||
+    activeScene === 'water_village' ||
+    activeScene === 'lightning_village' ||
+    activeScene === 'earth_village';
+
+  const bossPermitCount = state.inventory
+    .filter((it) => it.kind === 'consumable' && it.refId === 'boss_permit')
+    .reduce((acc, it) => acc + it.count, 0);
+
   const activeQuestDetail =
     PN1_QUESTS.find((q) => q.id === selectedQuestId) ?? PN1_QUESTS[0];
 
   return (
     <div className="pn1-client-root">
       <div className="pn1-flash-stage">
-        {/* ================= PANORAMIC ANGEL CITY MAIN SCENE ================= */}
+        {/* ================= LIVE MULTI-SCENE STAGE (2大主城 + 5大忍村 + 野外实景 + 虚夜宫外圈 + 英灵神殿) ================= */}
         <TownStreetScene
+          activeScene={activeScene}
+          currentZoneId={state.currentZoneId}
           playerName={state.playerName}
           village={state.village}
           level={state.level}
@@ -1618,8 +2131,24 @@ export function App() {
           outfitPlus={equippedOutfitItem?.plusLevel ?? 0}
           petId={petDef?.id}
           petPlus={equippedPetItem?.plusLevel ?? 0}
+          lasNochesFloor={state.lasNochesFloor}
+          lasNochesActiveFloor={state.lasNochesActiveFloor ?? 0}
+          lasNochesPendingExp={state.lasNochesPendingExp ?? 0}
+          fauxBodies={state.fauxBodies}
+          valhallaDailyLeft={state.valhallaDailyLeft ?? 3}
+          bossPermitCount={bossPermitCount}
           hasClaimableQuest={hasClaimableQuest}
+          onChangeScene={handleChangeScene}
           onOpenWindow={(w) => openOrSwitchWindow(w)}
+          onSelectValhallaStage={(stgId) => {
+            setSelectedValhallaStageId(stgId);
+            openOrSwitchWindow('valhalla');
+          }}
+          onStartWildBattle={handleStartWildBattle}
+          onOpenBatchAttackModal={(en, zId) =>
+            setBatchWildTarget({ enemy: en, zoneId: zId })
+          }
+          onStartLasNochesDuel={handleStartLasNoches}
           onEatRamenAndShop={(act) => {
             if (act === 'ramen') {
               setState((prev) => ({
@@ -1697,6 +2226,13 @@ export function App() {
               }
             >
               音效:{state.soundEnabled ? '开' : '关'}
+            </button>
+            <button
+              type="button"
+              className="pn1-top-util-btn"
+              onClick={() => openOrSwitchWindow('rankings')}
+            >
+              排行榜
             </button>
             <button
               type="button"
@@ -1826,7 +2362,9 @@ export function App() {
             </button>
           </div>
           <div className="pn1-z5-main-col">
-            <div className="pn1-z5-title-plate">天使城 ({state.village})</div>
+            <div className="pn1-z5-title-plate">
+              {getSceneDisplayTitle(activeScene, state.village, state.currentZoneId)}
+            </div>
             <div className="pn1-z5-btn-pair">
               <button
                 id="hud-btn-explore"
@@ -1834,10 +2372,16 @@ export function App() {
                 className="pn1-bronze-btn xs"
                 onClick={() => {
                   sfx.playClick();
-                  openOrSwitchWindow('explore');
+                  if (isTownOrVillageScene) {
+                    setOpenWindow(null);
+                    handleChangeScene('field_zone', state.currentZoneId);
+                  } else {
+                    setOpenWindow(null);
+                    handleChangeScene(villageToSceneId(state.village));
+                  }
                 }}
               >
-                出村
+                {isTownOrVillageScene ? '出村' : '回城'}
               </button>
               <button
                 id="hud-btn-worldmap"
@@ -1865,16 +2409,29 @@ export function App() {
           </div>
           {!quickNavCollapsed && (
             <div className="pn1-z6-btn-stack">
+              <button
+                id="qnav-demon-city"
+                type="button"
+                className="pn1-z6-nav-btn"
+                onClick={() => {
+                  sfx.playClick();
+                  setOpenWindow(null);
+                  handleChangeScene('demon_city');
+                }}
+              >
+                恶魔城(副本)
+              </button>
               {(
                 [
-                  ['explore', '野外探险'],
-                  ['quests', '任务界面'],
-                  ['shop', '城市商店'],
-                  ['arena', '竞技场'],
-                  ['slaves', '奴隶小屋'],
                   ['las_noches', `虚夜宫(${state.lasNochesFloor}层)`],
                   ['valhalla', '挑战英灵殿'],
-                  ['pets', '宠物小屋'],
+                  ['explore', '野外探索牌'],
+                  ['arena', '竞技场'],
+                  ['tournament', '世界比武'],
+                  ['market', '交易市场'],
+                  ['training', '训练大厅'],
+                  ['slaves', '奴隶小屋'],
+                  ['rankings', '排行榜'],
                 ] as [GameWindowId, string][]
               ).map(([wId, label]) => (
                 <button
@@ -2143,8 +2700,10 @@ export function App() {
               <AdventureAndDungeons
                 state={state}
                 mode={openWindow as AdventureMode}
+                initialValhallaStageId={selectedValhallaStageId}
                 onSwitchMode={(next) => setOpenWindow(next)}
                 onOpenExternalWindow={(w) => setOpenWindow(w)}
+                onTravelToScene={handleChangeScene}
                 onClose={() => setOpenWindow(null)}
                 onSelectZone={(zId) =>
                   setState((p) => ({ ...p, currentZoneId: zId }))
@@ -2165,8 +2724,10 @@ export function App() {
                 onRollExploreCards={handleRollExploreCards}
                 onClaimExploreCard={handleClaimExploreCard}
                 onPeekExploreCard={handlePeekExploreCard}
+                onEnterLasNochesAtFloor={handleEnterLasNochesAtFloor}
                 onStartLasNoches={handleStartLasNoches}
-                onSweepLasNoches={handleSweepLasNoches}
+                onAutoClimbLasNoches={handleAutoClimbLasNoches}
+                onClaimLasNochesExp={handleClaimLasNochesExp}
                 onBuyFauxBody={handleBuyFauxBody}
                 onStartValhalla={handleStartValhalla}
                 onStartArena={handleStartArena}
@@ -2177,6 +2738,22 @@ export function App() {
                 onSmashJar={handleSmashJar}
                 onCaptureRivalServant={handleCaptureRivalServant}
                 onInteractServant={handleInteractServant}
+              />
+            )}
+
+            {isTownSystemWindow && (
+              <TownSystemsModal
+                state={state}
+                mode={openWindow as TownSystemWindowMode}
+                onClose={() => setOpenWindow(null)}
+                onStartTraining={handleStartTraining}
+                onFinishTrainingNow={handleFinishTrainingNow}
+                onCancelTraining={handleCancelTraining}
+                onBuyMarketItem={handleBuyMarketItem}
+                onConsignItem={handleConsignItem}
+                onCancelOrSettleConsign={handleCancelOrSettleConsign}
+                onFightTournamentMatch={handleFightTournamentMatch}
+                onBetTournament={handleBetTournament}
               />
             )}
 
@@ -2285,6 +2862,31 @@ export function App() {
           </div>
         )}
 
+        {/* ================= VALHALLA MULTI-STRONGHOLD TACTICAL EXPEDITION BOARD (1:1 xt_img09.jpg) ================= */}
+        {valhallaExpedition && !battleCtx && (
+          <ValhallaTacticalExpeditionModal
+            expedition={valhallaExpedition}
+            onChallengeStronghold={handleChallengeValhallaStronghold}
+            onPromotePartyMember={handlePromoteValhallaPartyMember}
+            onAbortExpedition={() => {
+              setValhallaExpedition(null);
+              pushLog('[英灵殿] 小队已撤离当前英灵关卡地图。');
+            }}
+          />
+        )}
+
+        {/* ================= FIELD BATCH WILD ATTACK MODAL (1:1 xt_img11.jpg 连续攻击) ================= */}
+        {batchWildTarget && !battleCtx && (
+          <BatchWildAttackModal
+            enemy={batchWildTarget.enemy}
+            zoneId={batchWildTarget.zoneId}
+            staminaPts={state.staminaPts}
+            stones={state.stones}
+            onConfirmBatch={handleConfirmBatchWildAttack}
+            onClose={() => setBatchWildTarget(null)}
+          />
+        )}
+
         {/* ================= FULL-BLEED BATTLE STAGE OVERLAY (xt_img07.jpg) ================= */}
         {battleCtx && (
           <div className="pn1-battle-overlay">
@@ -2327,7 +2929,7 @@ export function App() {
                   <div className="pn1-br-actions">
                     {battleCtx.kind === 'las_noches' &&
                       battleCtx.result.winner === 'left' &&
-                      (battleCtx.meta.floor ?? 0) < 170 && (
+                      (battleCtx.meta.floor ?? 0) < 150 && (
                         <button
                           type="button"
                           className="pn1-bronze-btn"
