@@ -992,12 +992,11 @@ export class LiveBattleSession {
         const res = rollAttackDamage(actor, defender, sk.damageMult ?? 1.65, { isFiveElement: true });
         this.pushEvent({
           actorSide: actor.side,
-          targetSide: defender.side,
+          targetSide: actor.side,
           type: 'skill_banner',
           skillId: sk.id,
           skillName: sk.name,
-          vfx: 'bomb',
-          floatingText: res.hit ? '引爆粘土·喝!' : '粘土闪避!',
+          floatingText: '引爆粘土·喝!',
           floatingColor: '#ffb300',
           logText: `💥 【${actor.name}】行动前投出【引爆粘土】飞鸟轰炸！`,
         });
@@ -1008,6 +1007,16 @@ export class LiveBattleSession {
             doesNotBreakFreeze: true,
           });
           if (pairEnded()) return;
+        } else {
+          this.pushEvent({
+            actorSide: actor.side,
+            targetSide: defender.side,
+            type: 'dodge',
+            vfx: 'bomb',
+            floatingText: '闪避 MISS!',
+            floatingColor: '#80cbc4',
+            logText: `💨 【${defender.name}】闪避了【${sk.name}】！`,
+          });
         }
       }
     }
