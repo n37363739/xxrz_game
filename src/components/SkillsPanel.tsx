@@ -1,205 +1,305 @@
 import React, { useState } from 'react';
 import { BUILD_PRESETS, SKILLS, SKILL_MAP, SKILL_SCHOOL_INFO } from '../data/skills';
-import type { GameState, SkillSchool, SkillTrigger } from '../types/game';
+import { sfx } from '../engine/soundEngine';
+import type { GameState, SkillDef, SkillSchool, SkillTrigger } from '../types/game';
+import { SchoolMasteryTile, SkillIconTile } from './GameIcons';
 
 interface SkillsPanelProps {
   state: GameState;
+  onClose: () => void;
   onToggleSkill: (skillId: string) => void;
+  onUnequipAllSkills: () => void;
   onApplyPreset: (skillIds: string[]) => void;
   onUpgradeMastery: (school: SkillSchool) => void;
 }
 
+// Authentic 10 columns order matching cr_skills_961721096.jpg:
+// 火 | 水 | 土 | 雷 | 风 | 体 | 具 | 印 | 幻 | 医
+const PN1_SCHOOL_COLUMNS: SkillSchool[] = [
+  'fire',
+  'water',
+  'earth',
+  'thunder',
+  'wind',
+  'taijutsu',
+  'tools',
+  'seal',
+  'illusion',
+  'healing',
+];
+
+const SHORT_SCHOOL_LABEL: Record<SkillSchool, string> = {
+  fire: '火系',
+  water: '水系',
+  earth: '土系',
+  thunder: '雷系',
+  wind: '风系',
+  taijutsu: '体术',
+  tools: '忍具',
+  seal: '封印',
+  illusion: '幻术',
+  healing: '医疗',
+};
+
 const TRIGGER_LABELS: Record<SkillTrigger, string> = {
-  battle_start: '① 开场发动',
-  before_turn: '② 己方行动前',
-  on_turn: '③ 己方行动时',
-  on_damaged: '④ 受伤害时反制',
-  before_enemy_turn: '⑤ 敌方行动前',
-  after_attack: '⑥ 攻击追加连击',
+  battle_start: '开场发动',
+  before_turn: '行动前发动',
+  on_turn: '行动时主动',
+  on_damaged: '受伤害反制',
+  before_enemy_turn: '敌行动前控制',
+  after_attack: '攻击追加技',
 };
 
 export const SkillsPanel: React.FC<SkillsPanelProps> = ({
   state,
+  onClose,
   onToggleSkill,
+  onUnequipAllSkills,
   onApplyPreset,
   onUpgradeMastery,
 }) => {
-  const [schoolFilter, setSchoolFilter] = useState<'all' | SkillSchool>('all');
-  const [triggerFilter, setTriggerFilter] = useState<'all' | SkillTrigger>('all');
-
-  const visibleSkills = SKILLS.filter((s) => {
-    if (schoolFilter !== 'all' && s.school !== schoolFilter) return false;
-    if (triggerFilter !== 'all' && s.trigger !== triggerFilter) return false;
-    return true;
-  });
+  const [hoveredSkill, setHoveredSkill] = useState<SkillDef | null>(
+    SKILL_MAP[state.equippedSkills[0]] ?? SKILLS[0]
+  );
+  const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
 
   return (
-    <div className="skills-page">
-      {/* Top 6 Active Jutsu Slots + 7 Classic Meta Build Presets */}
-      <div className="skills-top-deck">
-        <div className="six-slots-card">
-          <div className="section-head-inline">
-            <h3>📜 出战忍术秘卷槽（{state.equippedSkills.length} / 6 格）</h3>
-            <span className="muted-sub">点击下方任意忍术即可装配或卸下，原版 6 格技能决定你的流派灵魂！</span>
+    <div className="pn1-dual-desktop">
+      <div className="pn1-win-frame pn1-skills-1to1-win">
+        <div className="pn1-win-titlebar">
+          <div className="pn1-win-gold-tab">技能</div>
+          <button
+            type="button"
+            className="pn1-win-close-x"
+            onClick={() => {
+              sfx.playClick();
+              onClose();
+            }}
+          >
+            X
+          </button>
+        </div>
+
+        {/* Upper Cream Panel: 所有技能 + 10 Mastery Icons + 10x4 Skill Columns (cr_skills_961721096.jpg) */}
+        <div className="pn1-win-cream-body pn1-skills-upper">
+          <div className="pn1-skills-top-bar">
+            <button
+              type="button"
+              className="pn1-bronze-btn sm"
+              onClick={() => {
+                sfx.playClick();
+                setShowPresetsDrawer((v) => !v);
+              }}
+            >
+              {showPresetsDrawer ? '收起流派谱' : '七大流派配招'}
+            </button>
+            <div className="pn1-center-plaque">所有技能</div>
+            <div className="pn1-bronze-pill">点击顶部图标修炼精通</div>
           </div>
-          <div className="six-slots-grid">
-            {Array.from({ length: 6 }).map((_, idx) => {
-              const skId = state.equippedSkills[idx];
-              const sk = skId ? SKILL_MAP[skId] : undefined;
+
+          {/* Row of 10 School Mastery Icons */}
+          <div className="pn1-ten-cols-row mastery-row">
+            {PN1_SCHOOL_COLUMNS.map((sc) => {
+              const lv = state.schoolMasteryLevels[sc] ?? 1;
+              const info = SKILL_SCHOOL_INFO[sc];
+              const hasEquippedInSchool = state.equippedSkills.some(
+                (id) => SKILL_MAP[id]?.school === sc
+              );
               return (
-                <div
-                  key={idx}
-                  className={`active-skill-slot ${sk ? 'filled' : ''}`}
-                  style={{ borderColor: sk?.iconColor }}
-                  onClick={() => sk && onToggleSkill(sk.id)}
-                  title={sk ? '点击卸下该技能' : '空技能格'}
+                <button
+                  key={sc}
+                  type="button"
+                  className="pn1-mastery-col-cell"
+                  onClick={() => {
+                    sfx.playClick();
+                    onUpgradeMastery(sc);
+                  }}
+                  title={`${info.masteryName} Lv.${lv}（点击消耗 ${lv * 500} 石子升至 Lv.${lv + 1}）\n${info.desc}`}
                 >
-                  {sk ? (
-                    <>
-                      <div className="slot-emblem" style={{ background: sk.iconColor }}>
-                        {sk.iconSymbol}
-                      </div>
-                      <div className="slot-texts">
-                        <strong>{sk.name}</strong>
-                        <span>{TRIGGER_LABELS[sk.trigger]}</span>
-                        <span className="proc-line">
-                          触发 {sk.procChance}% · 查克拉 {sk.chakraCost}
+                  <SchoolMasteryTile school={sc} active={hasEquippedInSchool} size={40} />
+                  <span className="pn1-black-pill">
+                    {SHORT_SCHOOL_LABEL[sc]} {lv}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 10 Vertical Columns x 4 Painted Skill Icons = 40 Authentic PN1 Skills */}
+          <div className="pn1-ten-cols-row matrix-columns">
+            {PN1_SCHOOL_COLUMNS.map((sc) => {
+              const colSkills = SKILLS.filter((s) => s.school === sc);
+              return (
+                <div key={sc} className="pn1-skill-vertical-col">
+                  {colSkills.map((sk) => {
+                    const isEq = state.equippedSkills.includes(sk.id);
+                    return (
+                      <button
+                        key={sk.id}
+                        id={`skill-tile-${sk.id}`}
+                        type="button"
+                        className={`pn1-matrix-skill-btn ${isEq ? 'equipped' : ''}`}
+                        onMouseEnter={() => setHoveredSkill(sk)}
+                        onClick={() => {
+                          sfx.playClick();
+                          setHoveredSkill(sk);
+                          onToggleSkill(sk.id);
+                        }}
+                      >
+                        <SkillIconTile skillId={sk.id} name={sk.name} size={40} equipped={isEq} />
+                        <span className="pn1-black-pill" title={sk.name}>
+                          {sk.name.replace(/之术|·莲花术|之花/g, '').slice(0, 4)}
                         </span>
-                      </div>
-                    </>
-                  ) : (
-                    <span className="muted-sub">+ 空技能槽 #{idx + 1}</span>
-                  )}
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })}
           </div>
+
+          {/* Compact Skill Detail Strip */}
+          {hoveredSkill && (
+            <div className="pn1-skill-hover-bar">
+              <SkillIconTile skillId={hoveredSkill.id} size={34} equipped />
+              <div className="pn1-skill-hover-meta">
+                <div>
+                  <strong>【{hoveredSkill.name}】</strong>
+                  <span className="pn1-sk-tag">{SHORT_SCHOOL_LABEL[hoveredSkill.school]}</span>
+                  <span className="pn1-sk-tag">{TRIGGER_LABELS[hoveredSkill.trigger]}</span>
+                  <span className="pn1-sk-stat">
+                    发动率{' '}
+                    {Math.min(
+                      100,
+                      Math.round(
+                        hoveredSkill.procChance +
+                          ((state.schoolMasteryLevels[hoveredSkill.school] ?? 1) - 1) * 0.8
+                      )
+                    )}
+                    % · 查克拉 {hoveredSkill.chakraCost} · 冷却{' '}
+                    {hoveredSkill.cooldown >= 99 ? '每战1次' : `${hoveredSkill.cooldown}回合`}
+                  </span>
+                </div>
+                <p>{hoveredSkill.desc}</p>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="presets-card">
-          <h3>⚡ 原版七大殿堂流派一键配招</h3>
-          <div className="presets-list">
-            {BUILD_PRESETS.map((pr) => (
-              <div key={pr.id} className="preset-row">
-                <div>
-                  <strong>{pr.name}</strong>
-                  <p className="muted-sub">{pr.desc}</p>
-                </div>
+        {/* Lower Cream Panel: 已装备技能 (6 Active Slots + 4 Grey Padlock Slots) + [全部卸下] */}
+        <div className="pn1-win-cream-body pn1-skills-lower">
+          <div className="pn1-skills-top-bar">
+            <span className="pn1-muted-small">已装配 {state.equippedSkills.length} / 6 槽</span>
+            <div className="pn1-center-plaque">已装备技能</div>
+            <button
+              id="btn-skills-unequip-all"
+              type="button"
+              className="pn1-bronze-btn sm"
+              onClick={() => {
+                sfx.playClick();
+                onUnequipAllSkills();
+              }}
+            >
+              全部卸下
+            </button>
+          </div>
+
+          <div className="pn1-equipped-10-row">
+            {Array.from({ length: 10 }).map((_, idx) => {
+              if (idx >= 6) {
+                // 4 Locked Padlock Slots matching cr_skills_961721096.jpg!
+                return (
+                  <div
+                    key={idx}
+                    className="pn1-eq-skill-cell locked"
+                    title="原版高级扩展技能栏（需学徒开栏书解锁，当前版本标准6技能对战）"
+                  >
+                    <div className="pn1-padlock-tile">
+                      <svg width="22" height="22" viewBox="0 0 24 24">
+                        <path
+                          d="M7 10V7a5 5 0 0 1 10 0v3"
+                          fill="none"
+                          stroke="#3a404d"
+                          strokeWidth="2.4"
+                        />
+                        <rect x="5" y="10" width="14" height="10" rx="2" fill="#525a6b" stroke="#2c313d" strokeWidth="1.8" />
+                      </svg>
+                    </div>
+                    <span className="pn1-black-pill" />
+                  </div>
+                );
+              }
+              const skId = state.equippedSkills[idx];
+              const sk = skId ? SKILL_MAP[skId] : undefined;
+              return (
                 <button
+                  key={idx}
                   type="button"
-                  className="action-btn primary"
-                  onClick={() => onApplyPreset(pr.skills)}
+                  className={`pn1-eq-skill-cell ${sk ? 'filled' : ''}`}
+                  onMouseEnter={() => sk && setHoveredSkill(sk)}
+                  onClick={() => {
+                    if (sk) {
+                      sfx.playClick();
+                      onToggleSkill(sk.id);
+                    }
+                  }}
+                  title={sk ? `${sk.name}（点击卸下）` : `空技能槽 #${idx + 1}`}
                 >
-                  一键套用
+                  {sk ? (
+                    <SkillIconTile skillId={sk.id} size={40} equipped />
+                  ) : (
+                    <div className="pn1-empty-sk-tile" />
+                  )}
+                  <span className="pn1-black-pill">
+                    {sk ? sk.name.replace(/之术|·莲花术|之花/g, '').slice(0, 4) : ''}
+                  </span>
                 </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* 10 Passive Mastery Schools Bar */}
-      <div className="mastery-bar-card">
-        <h4>🎓 十大基础精通（被动提升对应系子技能触发率 +0.8%/级 与威力 +1.5%/级）</h4>
-        <div className="mastery-grid">
-          {(Object.keys(SKILL_SCHOOL_INFO) as SkillSchool[]).map((sc) => {
-            const info = SKILL_SCHOOL_INFO[sc];
-            const lv = state.schoolMasteryLevels[sc] ?? 1;
-            const cost = lv * 550;
-            return (
-              <div key={sc} className="mastery-cell">
-                <div className="mastery-top">
-                  <span style={{ color: info.color, fontWeight: 700 }}>{info.masteryName}</span>
-                  <span className="lv-badge">Lv.{lv}</span>
-                </div>
-                <button
-                  type="button"
-                  className="tiny-upgrade-btn"
-                  disabled={lv >= 20}
-                  onClick={() => onUpgradeMastery(sc)}
-                >
-                  {lv >= 20 ? '已满级' : `修炼 (${cost}石)`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Filter by 10 Schools & 6 Trigger Timings */}
-      <div className="skills-library-card">
-        <div className="filter-row">
-          <button
-            type="button"
-            className={`chip-btn ${schoolFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setSchoolFilter('all')}
-          >
-            全部十系 (40)
-          </button>
-          {(Object.keys(SKILL_SCHOOL_INFO) as SkillSchool[]).map((sc) => (
+      {/* Optional Side Window: 2011 Seven Meta Archetypes One-Click Loadout */}
+      {showPresetsDrawer && (
+        <div className="pn1-win-frame pn1-presets-side-win">
+          <div className="pn1-win-titlebar">
+            <div className="pn1-win-gold-tab">流派秘传</div>
             <button
-              key={sc}
               type="button"
-              className={`chip-btn ${schoolFilter === sc ? 'active' : ''}`}
-              onClick={() => setSchoolFilter(sc)}
+              className="pn1-win-close-x"
+              onClick={() => setShowPresetsDrawer(false)}
             >
-              {SKILL_SCHOOL_INFO[sc].name}
+              X
             </button>
-          ))}
-        </div>
-
-        <div className="filter-row">
-          <button
-            type="button"
-            className={`chip-btn ${triggerFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setTriggerFilter('all')}
-          >
-            全部发动时机
-          </button>
-          {(Object.keys(TRIGGER_LABELS) as SkillTrigger[]).map((tr) => (
-            <button
-              key={tr}
-              type="button"
-              className={`chip-btn ${triggerFilter === tr ? 'active' : ''}`}
-              onClick={() => setTriggerFilter(tr)}
-            >
-              {TRIGGER_LABELS[tr]}
-            </button>
-          ))}
-        </div>
-
-        <div className="skills-catalog-grid">
-          {visibleSkills.map((sk) => {
-            const isEquipped = state.equippedSkills.includes(sk.id);
-            const masteryLv = state.schoolMasteryLevels[sk.school] ?? 1;
-            const effChance = Math.min(100, Number((sk.procChance + (masteryLv - 1) * 0.8).toFixed(1)));
-
-            return (
-              <div
-                key={sk.id}
-                className={`skill-catalog-item ${isEquipped ? 'equipped' : ''}`}
-                onClick={() => onToggleSkill(sk.id)}
-              >
-                <div className="sk-card-head">
-                  <div className="slot-emblem" style={{ background: sk.iconColor }}>
-                    {sk.iconSymbol}
-                  </div>
-                  <div className="sk-head-meta">
-                    <strong>{sk.name}</strong>
-                    <span className="sk-trigger-tag">{TRIGGER_LABELS[sk.trigger]}</span>
-                  </div>
-                  <span className="sk-effect-pill">{sk.effectTag}</span>
+          </div>
+          <div className="pn1-win-cream-body pn1-presets-side-list">
+            {BUILD_PRESETS.map((pr) => (
+              <div key={pr.id} className="pn1-preset-row-card">
+                <div className="pn1-preset-row-top">
+                  <strong>{pr.name}</strong>
+                  <button
+                    type="button"
+                    className="pn1-bronze-btn sm"
+                    onClick={() => {
+                      sfx.playSuccessFanfare();
+                      onApplyPreset(pr.skills);
+                    }}
+                  >
+                    一键装配
+                  </button>
                 </div>
-                <p className="sk-desc">{sk.desc}</p>
-                <div className="sk-foot">
-                  <span>触发率：{effChance}% | 耗蓝：{sk.chakraCost} | 冷却：{sk.cooldown}T</span>
-                  <span className="sk-equip-hint">{isEquipped ? '✓ 已装配' : '+ 装配'}</span>
+                <p>{pr.desc}</p>
+                <div className="pn1-preset-icons-mini">
+                  {pr.skills.map((sid) => (
+                    <SkillIconTile key={sid} skillId={sid} name={SKILL_MAP[sid]?.name} size={28} />
+                  ))}
                 </div>
               </div>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

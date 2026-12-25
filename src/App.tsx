@@ -1,28 +1,41 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import angelCityBg from './assets/backgrounds/angel_city.jpg';
-import { AdventureAndDungeons } from './components/AdventureAndDungeons';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { preloadAllCoreSprites, type SceneBgKey } from './assets/spriteRegistry';
+import {
+  AdventureAndDungeons,
+  type AdventureMode,
+  type CardPrizeOption,
+  type JarTypeId,
+} from './components/AdventureAndDungeons';
 import { BattleStage } from './components/BattleStage';
-import { CharacterAndForgePanel } from './components/CharacterAndForgePanel';
-import { ChibiAvatar } from './components/ChibiAvatar';
-import { PN2SystemsPanel } from './components/PN2SystemsPanel';
+import {
+  CharacterAndForgePanel,
+  renderInventoryThumb,
+  type BagSuiteMode,
+} from './components/CharacterAndForgePanel';
+import { ChibiAvatar, PetAvatar } from './components/ChibiAvatar';
+import { CurrencyIcon } from './components/GameIcons';
 import { SaveAndGMModal } from './components/SaveAndGMModal';
 import { SkillsPanel } from './components/SkillsPanel';
 import { SynthesisHut } from './components/SynthesisHut';
+import { TownStreetScene } from './components/TownStreetScene';
 import {
-  BLOODLINES,
+  ACTIVE_EQUIP_SLOTS,
   CONSUMABLE_MAP,
   PETS,
+  PET_MAP,
   STAT_LABELS,
-  ZANPAKUTOS,
+  appraiseEquipmentItem,
   createConsumableItem,
   createGemItem,
   createOutfitItem,
   createPetItem,
   generateEquipment,
+  getPetDisplayName,
   rollAffixValue,
 } from './data/itemsAndPets';
 import { OUTFITS, OUTFIT_MAP } from './data/outfits';
-import { WORLD_ZONES, getLasNochesEnemy } from './data/worlds';
+import { PN1_QUESTS, type GameWindowId, type QuestDef } from './data/quests';
+import { WORLD_ZONES, getArenaRankTitle, getLasNochesEnemy } from './data/worlds';
 import {
   buildEnemyFighter,
   buildPlayerFighter,
@@ -37,13 +50,13 @@ import {
   saveGameToLocal,
   settleAfkRewards,
 } from './engine/saveSystem';
+import { sfx } from './engine/soundEngine';
 import {
   computePlayerStats,
   expForNextLevel,
   getSynthesisPreview,
 } from './engine/statsAndSynth';
 import type {
-  BloodsoulItem,
   EnemyTemplate,
   EquipSlot,
   GameState,
@@ -51,31 +64,32 @@ import type {
   SkillSchool,
   StatKey,
   ValhallaStage,
+  VillageId,
 } from './types/game';
-
-type MainTab = 'town' | 'character' | 'skills' | 'synthesis' | 'pn2' | 'adventure';
 
 interface ActiveBattleContext {
   id: string;
   title: string;
-  bgType: 'angel_city' | 'forest_arena' | 'las_noches';
+  bgType: SceneBgKey;
   leftTeam: BattleFighter[];
   rightTeam: BattleFighter[];
-  kind: 'wild' | 'las_noches' | 'valhalla' | 'arena' | 'boss';
+  kind: 'wild' | 'las_noches' | 'valhalla' | 'arena';
   meta: {
     enemy?: EnemyTemplate;
     zoneId?: string;
+    bonusMult?: number;
     floor?: number;
     valhallaStage?: ValhallaStage;
     hardMode?: boolean;
+    arenaRivalId?: string;
     arenaRank?: number;
+    medals?: number;
     coupons?: number;
-    gold?: number;
-    bossId?: string;
   };
   result?: {
     winner: 'left' | 'right';
     summary: string;
+    lootItems?: InventoryItem[];
   };
 }
 
@@ -85,30 +99,109 @@ export function App() {
     return loadGameFromLocal(slot);
   });
 
-  const [activeTab, setActiveTab] = useState<MainTab>('town');
-  const [charSubTab, setCharSubTab] = useState<'bag' | 'forge' | 'shop' | 'codex'>('bag');
-  const [advInitialMode, setAdvInitialMode] = useState<
-    'world' | 'las_noches' | 'valhalla' | 'arena' | 'boss'
-  >('world');
-  const [toast, setToast] = useState<string>(
-    '欢迎来到《小小忍者·单机完全复刻版》！主城建筑可直接点击进入，所有进度实时保存在本地。'
-  );
+  const [openWindow, setOpenWindow] = useState<GameWindowId | null>(null);
+  const [quickNavCollapsed, setQuickNavCollapsed] = useState(false);
+  const [questNavCollapsed, setQuestNavCollapsed] = useState(false);
+  const [questNavTab, setQuestNavTab] = useState<'active' | 'daily' | 'all'>('active');
+  const [selectedQuestId, setSelectedQuestId] = useState<string>(PN1_QUESTS[0].id);
+
+  // Chat / Log state (Zone 4)
+  const [chatChannel, setChatChannel] = useState<'all' | 'sys' | 'battle' | 'synth'>('all');
+  const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [worldLog, setWorldLog] = useState<string[]>([
+    '[系统] 欢迎回到《小小忍者》1 天使城！点击建筑名称或底部功能栏开启冒险。',
+    '[国家] 卡卡西：背包内的未鉴定装备可点击右侧【全部鉴定】揭晓稀有属性！',
+  ]);
+
   const [battleCtx, setBattleCtx] = useState<ActiveBattleContext | null>(null);
   const [modalOpen, setModalOpen] = useState<'save' | 'gm' | 'assets' | null>(null);
 
-  const stats = useMemo(() => computePlayerStats(state), [state]);
+  // Draggable floating window offset (authentic 2010 Flash movable window desktop!)
+  const [winOffset, setWinOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
+    null
+  );
 
-  // Auto-save whenever state changes & check offline AFK on mount
+  const stats = useMemo(() => computePlayerStats(state), [state]);
+  const rankMeta = useMemo(() => getArenaRankTitle(state.arenaPoints), [state.arenaPoints]);
+
+  const pushLog = useCallback((msg: string) => {
+    setWorldLog((prev) => [...prev.slice(-28), msg]);
+  }, []);
+
+  // Reset drag position when switching primary window category
+  const openOrSwitchWindow = useCallback((win: GameWindowId | null) => {
+    setWinOffset({ x: 0, y: 0 });
+    setOpenWindow(win);
+  }, []);
+
   useEffect(() => {
+    preloadAllCoreSprites();
+  }, []);
+
+  useEffect(() => {
+    sfx.enabled = state.soundEnabled;
     saveGameToLocal(state);
   }, [state]);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (modalOpen) setModalOpen(null);
+        else if (openWindow) setOpenWindow(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalOpen, openWindow]);
+
+  // Pointer-drag window titlebars across the Flash stage
+  const handleDesktopMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('input')) return;
+    if (
+      target.closest('.pn1-win-titlebar') ||
+      target.closest('.pn1-scroll-roller.top') ||
+      target.closest('.pn1-sakura-banner')
+    ) {
+      dragRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: winOffset.x,
+        origY: winOffset.y,
+      };
+    }
+  };
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!dragRef.current) return;
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      setWinOffset({
+        x: Math.max(-420, Math.min(420, dragRef.current.origX + dx)),
+        y: Math.max(-240, Math.min(240, dragRef.current.origY + dy)),
+      });
+    };
+    const onUp = () => {
+      dragRef.current = null;
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, []);
+
+  // Settle offline AFK rewards
+  useEffect(() => {
     if (state.afkStartedAt && Date.now() - state.afkStartedAt > 15000) {
       const res = settleAfkRewards(state, state.afkStartedAt);
       setState(res.updatedState);
-      setToast(
-        `🌙 离线修行结算（${res.seconds}秒）：获得 +${res.expGained} 经验、+${res.stonesGained} 石子及 ${res.itemsCount} 件战利品装备！`
+      pushLog(
+        `[挂机结算] 连续攻击修行 ${res.seconds} 秒：经验 +${res.expGained}、石子 +${res.stonesGained}、获得 ${res.itemsCount} 件装备！`
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -118,6 +211,11 @@ export function App() {
     state.inventory.find((i) => i.uid === state.equippedOutfitUid) ??
     state.inventory.find((i) => i.kind === 'outfit');
   const outfitDef = OUTFIT_MAP[equippedOutfitItem?.refId ?? 'little_jun'] ?? OUTFITS[0];
+
+  const equippedPetItem = state.equippedPetUid
+    ? state.inventory.find((i) => i.uid === state.equippedPetUid)
+    : undefined;
+  const petDef = equippedPetItem ? PET_MAP[equippedPetItem.refId] : undefined;
 
   const addOrStackItem = (inv: InventoryItem[], newItem: InventoryItem): InventoryItem[] => {
     if (newItem.kind === 'consumable' || newItem.kind === 'gem') {
@@ -143,29 +241,36 @@ export function App() {
     return copy;
   };
 
-  // ================= CHARACTER, BAG, FORGE & SHOP HANDLERS =================
+  // ================= CHARACTER, BAG, WARDROBE, PET HOUSE, FORGE & SHOP =================
   const handleEquipItem = (item: InventoryItem) => {
-    setState((prev) => {
-      if (item.kind === 'outfit') {
-        const collected = prev.collectedOutfitIds.includes(item.refId)
+    if (item.unidentified) {
+      pushLog('[提示] 该装备尚未鉴定，请先点击【装备鉴定】或【全部鉴定】！');
+      return;
+    }
+    if (item.kind === 'outfit') {
+      pushLog(`[换装变身] 穿戴外套【${item.name} +${item.plusLevel ?? 0}】！`);
+      setState((prev) => ({
+        ...prev,
+        equippedOutfitUid: item.uid,
+        collectedOutfitIds: prev.collectedOutfitIds.includes(item.refId)
           ? prev.collectedOutfitIds
-          : [...prev.collectedOutfitIds, item.refId];
-        setToast(`✨ 变身换装成功：已穿戴【${item.name} +${item.plusLevel ?? 0}】！`);
-        return { ...prev, equippedOutfitUid: item.uid, collectedOutfitIds: collected };
-      }
-      if (item.kind === 'pet') {
-        setToast(`🐾 灵宠【${item.name}】已随行出战！`);
-        return { ...prev, equippedPetUid: item.uid };
-      }
-      if (item.kind === 'equip' && item.slot) {
-        setToast(`⚔️ 已装备【${item.name}】！`);
-        return {
-          ...prev,
-          equippedGear: { ...prev.equippedGear, [item.slot]: item.uid },
-        };
-      }
-      return prev;
-    });
+          : [...prev.collectedOutfitIds, item.refId],
+      }));
+      return;
+    }
+    if (item.kind === 'pet') {
+      pushLog(`[宠物随行] 灵宠【${item.name}】已出战！`);
+      setState((prev) => ({ ...prev, equippedPetUid: item.uid }));
+      return;
+    }
+    if (item.kind === 'equip' && item.slot) {
+      const targetSlot: EquipSlot = item.slot === 'cloak' ? 'ring' : item.slot;
+      pushLog(`[装备] 已穿戴【${item.name}】！`);
+      setState((prev) => ({
+        ...prev,
+        equippedGear: { ...prev.equippedGear, [targetSlot]: item.uid },
+      }));
+    }
   };
 
   const handleUnequipSlot = (slot: EquipSlot) => {
@@ -174,80 +279,226 @@ export function App() {
       delete nextGear[slot];
       return { ...prev, equippedGear: nextGear };
     });
+    pushLog('[装备] 已将装备卸回背包。');
+  };
+
+  const handleUnequipPet = () => {
+    setState((prev) => ({ ...prev, equippedPetUid: null }));
+    pushLog('[宠物] 出战宠物已收回背包休息，现在可放入合成屋或喂养套餐。');
+  };
+
+  const handleAppraiseItem = (itemUid: string) => {
+    const target = state.inventory.find((i) => i.uid === itemUid);
+    if (!target || !target.unidentified) return;
+    const appraised = appraiseEquipmentItem(target, state.level);
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory.map((i) => (i.uid === itemUid ? appraised : i)),
+    }));
+    pushLog(`[鉴定成功] 揭晓属性：获得【${appraised.name}】！`);
+  };
+
+  const handleAppraiseAll = () => {
+    const unidCount = state.inventory.filter((i) => i.unidentified).length;
+    if (unidCount === 0) {
+      pushLog('[鉴定] 背包内当前没有未鉴定的装备（可在商店→黑忍具店选购神秘未鉴定装备）。');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory.map((i) =>
+        i.unidentified ? appraiseEquipmentItem(i, prev.level) : i
+      ),
+    }));
+    pushLog(`[全部鉴定] 成功鉴定 ${unidCount} 件神秘装备！`);
+  };
+
+  const handleStoreInWardrobe = (itemUid: string) => {
+    if (itemUid === state.equippedOutfitUid) {
+      pushLog('[衣柜] 当前穿戴中的外套不可存入衣柜。');
+      return;
+    }
+    const target = state.inventory.find((i) => i.uid === itemUid && i.kind === 'outfit');
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory.filter((i) => i.uid !== itemUid),
+      wardrobe: [target, ...prev.wardrobe],
+    }));
+    pushLog(`[我的衣柜] 已将【${target.name} +${target.plusLevel ?? 0}】存入衣柜！`);
+  };
+
+  const handleRetrieveFromWardrobe = (itemUid: string) => {
+    const target = state.wardrobe.find((i) => i.uid === itemUid);
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      wardrobe: prev.wardrobe.filter((i) => i.uid !== itemUid),
+      inventory: [target, ...prev.inventory],
+    }));
+    pushLog(`[我的衣柜] 已将【${target.name}】取出至背包！`);
   };
 
   const handleUseConsumable = (item: InventoryItem) => {
-    setState((prev) => {
-      const afterConsume = prev.inventory
-        .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
-        .filter((i) => i.count > 0);
+    const vpRestoreMap: Record<string, number> = {
+      small_hp_potion: 15,
+      small_ck_potion: 15,
+      healing_powder: 10,
+      healing_capsule: 30,
+      onigiri: 20,
+      ichiraku_ramen: 40,
+      fresh_beer: 35,
+      chakra_candy: 28,
+      konoha_potion: 50,
+      toad_elixir: 100,
+    };
 
-      if (item.refId === 'onigiri') {
-        setToast('🍙 享用了美味一乐饭团，恢复 +15 行动体力！');
-        return {
-          ...prev,
-          staminaPts: Math.min(prev.maxStaminaPts + 40, prev.staminaPts + 15),
-          inventory: afterConsume,
-        };
-      }
-      if (item.refId === 'konoha_potion') {
-        setToast('🧪 饮用木叶秘药，恢复 +40 行动体力！');
-        return {
-          ...prev,
-          staminaPts: Math.min(prev.maxStaminaPts + 60, prev.staminaPts + 40),
-          inventory: afterConsume,
-        };
-      }
-      if (item.refId === 'toad_elixir') {
-        setToast('🏺 饮用妙木山蛤蟆仙药，行动体力恢复 +100！');
-        return { ...prev, staminaPts: prev.staminaPts + 100, inventory: afterConsume };
-      }
-      if (item.refId === 'exp_seal') {
-        const gain = Math.round(expForNextLevel(prev.level) * 0.38);
+    if (vpRestoreMap[item.refId]) {
+      const gainVp = vpRestoreMap[item.refId];
+      setState((prev) => ({
+        ...prev,
+        staminaPts: Math.min(prev.maxStaminaPts + 100, prev.staminaPts + gainVp),
+        inventory: prev.inventory
+          .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
+          .filter((i) => i.count > 0),
+      }));
+      pushLog(`[恢复] 使用【${item.name}】，行动力 +${gainVp}！`);
+      return;
+    }
+
+    if (item.refId === 'faux_body_item') {
+      setState((prev) => ({
+        ...prev,
+        fauxBodies: prev.fauxBodies + 1,
+        inventory: prev.inventory
+          .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
+          .filter((i) => i.count > 0),
+      }));
+      pushLog('[虚夜宫] 使用替身义骸，虚夜宫保命义骸 +1！');
+      return;
+    }
+
+    if (item.refId === 'exp_seal') {
+      const gain = Math.round(expForNextLevel(state.level) * 0.4);
+      setState((prev) => {
         const lv = addExpAndLevelUp(prev, gain);
-        setToast(`🔖 使用经验之印，获得 +${gain} 修行经验！`);
-        return { ...prev, level: lv.nextLevel, exp: lv.nextExp, inventory: afterConsume };
-      }
-      if (item.refId === 'icha_volume') {
-        const gain = Math.round(expForNextLevel(prev.level) * 0.65);
-        const lv = addExpAndLevelUp(prev, gain);
-        setToast(`📕 研读《亲热天堂》珍藏卷：经验 +${gain}、石子 +2000、礼券 +150！`);
         return {
           ...prev,
           level: lv.nextLevel,
           exp: lv.nextExp,
-          stones: prev.stones + 2000,
-          coupons: prev.coupons + 150,
-          inventory: afterConsume,
+          inventory: prev.inventory
+            .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
+            .filter((i) => i.count > 0),
         };
-      }
-      if (item.refId === 'pet_egg_30') {
-        const pool30 = PETS.filter((p) => p.synthValue === 30);
-        const picked = pool30[Math.floor(Math.random() * pool30.length)] ?? PETS[0];
-        const petItem = createPetItem(picked.id, 0);
-        setToast(`🥚 灵宠蛋孵化成功：获得 30价值灵宠【${picked.name}】！`);
+      });
+      pushLog(`[修行] 使用经验之印，获得 +${gain} 经验！`);
+      return;
+    }
+
+    if (item.refId === 'icha_volume') {
+      const gain = Math.round(expForNextLevel(state.level) * 0.75);
+      setState((prev) => {
+        const lv = addExpAndLevelUp(prev, gain);
         return {
           ...prev,
-          inventory: [petItem, ...afterConsume],
+          level: lv.nextLevel,
+          exp: lv.nextExp,
+          stones: prev.stones + 2500,
+          coupons: prev.coupons + 120,
+          inventory: prev.inventory
+            .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
+            .filter((i) => i.count > 0),
         };
-      }
-      if (item.refId === 'blue_outfit_box' || item.refId === 'orange_outfit_box') {
-        const targetRarity = item.refId === 'orange_outfit_box' ? 'orange' : 'blue';
-        const pool = OUTFITS.filter((o) => o.rarity === targetRarity);
-        const picked = pool[Math.floor(Math.random() * pool.length)];
-        const outItem = createOutfitItem(picked.id, 0);
-        const collected = prev.collectedOutfitIds.includes(picked.id)
+      });
+      pushLog(`[名著] 研读《亲热天堂》珍藏本：经验 +${gain}、石子 +2500、礼券 +120！`);
+      return;
+    }
+
+    if (item.refId === 'pet_egg_30') {
+      const pool30 = PETS.filter((p) => p.synthValue === 30 && p.id !== 'vulture_pet');
+      const picked = pool30[Math.floor(Math.random() * pool30.length)] ?? PETS[0];
+      const petItem = createPetItem(picked.id, 0);
+      setState((prev) => ({
+        ...prev,
+        inventory: [
+          petItem,
+          ...prev.inventory
+            .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
+            .filter((i) => i.count > 0),
+        ],
+      }));
+      pushLog(`[宠物罐] 开启获得 30价值灵宠【${picked.name}】！`);
+      return;
+    }
+
+    if (item.refId === 'blue_outfit_box' || item.refId === 'orange_outfit_box') {
+      const targetRarity = item.refId === 'orange_outfit_box' ? 'orange' : 'blue';
+      const pool = OUTFITS.filter((o) => o.rarity === targetRarity);
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      const outItem = createOutfitItem(picked.id, 0);
+      setState((prev) => ({
+        ...prev,
+        collectedOutfitIds: prev.collectedOutfitIds.includes(picked.id)
           ? prev.collectedOutfitIds
-          : [...prev.collectedOutfitIds, picked.id];
-        setToast(`🎁 开启外套匣获得：【${picked.name}】！`);
-        return {
-          ...prev,
-          collectedOutfitIds: collected,
-          inventory: [outItem, ...afterConsume],
-        };
-      }
-      return prev;
+          : [...prev.collectedOutfitIds, picked.id],
+        inventory: [
+          outItem,
+          ...prev.inventory
+            .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
+            .filter((i) => i.count > 0),
+        ],
+      }));
+      pushLog(`[彩罐] 开启获得【${outItem.name}】！`);
+      return;
+    }
+
+    pushLog(`[道具] 【${item.name}】为合成/铸造专用素材，请前往合成屋或铸造屋使用。`);
+  };
+
+  const handleFeedPetMeal = (petUid: string, foodUids: string[], comboMult: number) => {
+    const pet = state.inventory.find((i) => i.uid === petUid && i.kind === 'pet');
+    if (!pet || foodUids.length === 0) return;
+
+    let rawSat = 0;
+    const consumeCounts: Record<string, number> = {};
+    foodUids.forEach((u) => {
+      consumeCounts[u] = (consumeCounts[u] ?? 0) + 1;
+      const f = state.inventory.find((x) => x.uid === u);
+      if (f) rawSat += CONSUMABLE_MAP[f.refId]?.satiety ?? 60;
     });
+
+    const totalGain = Math.round(rawSat * comboMult);
+    const curSat = (pet.petSatiety ?? 0) + totalGain;
+    const plusGain = Math.floor(curSat / 500);
+    const remSat = curSat % 500;
+    const nextPlus = Math.min(18, (pet.plusLevel ?? 0) + plusGain);
+    const pDef = PET_MAP[pet.refId];
+
+    setState((prev) => {
+      const nextInv = prev.inventory
+        .map((it) => {
+          if (it.uid === petUid) {
+            return {
+              ...it,
+              plusLevel: nextPlus,
+              petSatiety: remSat,
+              name: pDef ? getPetDisplayName(pDef, nextPlus) : it.name,
+            };
+          }
+          if (consumeCounts[it.uid]) {
+            return { ...it, count: it.count - consumeCounts[it.uid] };
+          }
+          return it;
+        })
+        .filter((it) => it.count > 0);
+      return { ...prev, inventory: nextInv };
+    });
+
+    pushLog(
+      `[宠物小屋] 套餐喂食【${pet.name}】饱食度 +${totalGain}${
+        comboMult > 1 ? ` (营养套餐×${comboMult}加成!)` : ''
+      }${plusGain > 0 ? `，灵宠突破至 +${nextPlus}！` : '！'}`
+    );
   };
 
   const handleSellItem = (item: InventoryItem) => {
@@ -259,31 +510,92 @@ export function App() {
         .map((i) => (i.uid === item.uid ? { ...i, count: i.count - 1 } : i))
         .filter((i) => i.count > 0),
     }));
-    setToast(`🪙 出售【${item.name}】获得 +${unitPrice} 石子。`);
+    pushLog(`[出售] 卖出【${item.name}】，获得 +${unitPrice} 石子。`);
+  };
+
+  const handleBulkSellLowGear = () => {
+    const equippedSet = new Set<string>([
+      state.equippedOutfitUid,
+      ...(state.equippedPetUid ? [state.equippedPetUid] : []),
+      ...(Object.values(state.equippedGear).filter(Boolean) as string[]),
+    ]);
+    let gained = 0;
+    let soldCnt = 0;
+    state.inventory.forEach((it) => {
+      if (
+        it.kind === 'equip' &&
+        !it.unidentified &&
+        !equippedSet.has(it.uid) &&
+        (it.quality === 'white' || it.quality === 'blue_1s') &&
+        (it.enhanceLevel ?? 0) === 0
+      ) {
+        gained += it.synthValue * 18;
+        soldCnt += 1;
+      }
+    });
+    if (soldCnt === 0) {
+      pushLog('[背包] 当前没有闲置未强化的白装/1S装可批量出售。');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      stones: prev.stones + gained,
+      inventory: prev.inventory.filter(
+        (it) =>
+          !(
+            it.kind === 'equip' &&
+            !it.unidentified &&
+            !equippedSet.has(it.uid) &&
+            (it.quality === 'white' || it.quality === 'blue_1s') &&
+            (it.enhanceLevel ?? 0) === 0
+          )
+      ),
+    }));
+    pushLog(`[全部出售] 一键出售 ${soldCnt} 件闲置低阶装备，获得 +${gained} 石子！`);
   };
 
   const handleEnhanceEquip = (equipUid: string) => {
+    const eq = state.inventory.find((i) => i.uid === equipUid);
+    if (!eq) return;
+    const curEnh = eq.enhanceLevel ?? 0;
+    if (curEnh >= 16) {
+      pushLog('[铸造屋] 该装备已达最高 +16 强化！');
+      return;
+    }
+    const stoneFee = 280 + curEnh * 220;
+    if (state.stones < stoneFee) {
+      pushLog(`[铸造屋] 石子不足（需要 ${stoneFee} 石子）！`);
+      return;
+    }
+    const nextInv = consumeOneByRef(state.inventory, 'enhance_stone');
+    if (!nextInv) {
+      pushLog('[铸造屋] 缺少【强化晶石】，可在商店→神秘商店购买！');
+      return;
+    }
+    const rate = Math.max(25, 100 - curEnh * 6);
+    const ok = (state.gm.enabled && state.gm.alwaysSynthSuccess) || Math.random() * 100 <= rate;
+    if (ok) sfx.playSuccessFanfare();
+    else sfx.playFail();
+
     setState((prev) => {
-      const eq = prev.inventory.find((i) => i.uid === equipUid);
-      if (!eq || (eq.enhanceLevel ?? 0) >= 16) return prev;
-      const cost = 400 + (eq.enhanceLevel ?? 0) * 320;
-      if (prev.stones < cost) {
-        setToast('⚠️ 石子不足，无法强化装备！');
-        return prev;
-      }
-      const nextInv = consumeOneByRef(prev.inventory, 'enhance_stone');
-      if (!nextInv) {
-        setToast('⚠️ 缺少【天外陨铁(强化石)】，可在木叶杂货铺或副本中获取！');
-        return prev;
-      }
-      const nextLv = (eq.enhanceLevel ?? 0) + 1;
-      setToast(`⚒️ 强化大成功！【${eq.name}】已强化至 +${nextLv}！`);
+      const invAfterConsume = consumeOneByRef(prev.inventory, 'enhance_stone') ?? prev.inventory;
       return {
         ...prev,
-        stones: prev.stones - cost,
-        inventory: nextInv.map((i) => (i.uid === equipUid ? { ...i, enhanceLevel: nextLv } : i)),
+        stones: prev.stones - stoneFee,
+        inventory: invAfterConsume.map((i) =>
+          i.uid === equipUid ? { ...i, enhanceLevel: ok ? curEnh + 1 : curEnh } : i
+        ),
+        questCounters: {
+          ...prev.questCounters,
+          forgesCount: prev.questCounters.forgesCount + 1,
+        },
       };
     });
+    pushLog(
+      ok
+        ? `[铸造成功] 【${eq.name}】强化升至 +${curEnh + 1}！`
+        : `[铸造失手] 强化未成功（原版保护：强化等级保留 +${curEnh}）。`
+    );
   };
 
   const handleToggleAffixLock = (equipUid: string, affixId: string) => {
@@ -303,1105 +615,1774 @@ export function App() {
   };
 
   const handleRecastEquip = (equipUid: string) => {
-    setState((prev) => {
-      const eq = prev.inventory.find((i) => i.uid === equipUid);
-      if (!eq || !eq.affixes || eq.affixes.length === 0) return prev;
-      const nextInv = consumeOneByRef(prev.inventory, 'recast_talisman');
-      if (!nextInv) {
-        setToast('⚠️ 缺少【洗炼灵符】，可在木叶杂货铺购买！');
-        return prev;
-      }
-      const pool: StatKey[] = [
-        'str',
-        'agi',
-        'sta',
-        'maxAtk',
-        'hp',
-        'chakra',
-        'hit',
-        'dodge',
-        'crit',
-        'const',
-        'pierce',
-        'block',
-      ];
-      const mult = eq.quality === 'gold_4s' ? 2.1 : eq.quality === 'orange_3s' ? 1.6 : 1.25;
-      const rerolled = eq.affixes.map((af) => {
-        if (af.locked) return af;
-        const st = pool[Math.floor(Math.random() * pool.length)];
-        return { ...af, stat: st, value: rollAffixValue(st, prev.level, mult) };
-      });
-      setToast(`📜 【${eq.name}】未锁定词条已重新洗炼！`);
+    const eq = state.inventory.find((i) => i.uid === equipUid);
+    if (!eq || !eq.affixes || eq.affixes.length === 0) return;
+    const lockedCnt = eq.affixes.filter((a) => a.locked).length;
+    if (lockedCnt === eq.affixes.length) {
+      pushLog('[洗炼] 所有词条均已锁定，请至少解锁一条词条再洗炼！');
+      return;
+    }
+    const stoneFee = 360 + lockedCnt * 400;
+    if (state.stones < stoneFee) {
+      pushLog(`[洗炼] 石子不足（需要 ${stoneFee} 石子）！`);
+      return;
+    }
+    if (!consumeOneByRef(state.inventory, 'recast_talisman')) {
+      pushLog('[洗炼] 缺少【洗炼附魔符】，可在商店→神秘商店购买！');
+      return;
+    }
+    const statPool: StatKey[] = [
+      'str',
+      'agi',
+      'sta',
+      'maxAtk',
+      'hp',
+      'chakra',
+      'hit',
+      'dodge',
+      'crit',
+      'const',
+      'pierce',
+      'block',
+      'def',
+      'defBreak',
+    ];
+    const mult =
+      eq.quality === 'gold_4s' || eq.quality === 'green_set'
+        ? 1.5
+        : eq.quality === 'orange_3s'
+          ? 1.32
+          : 1.15;
+    const newAffixes = eq.affixes.map((af, idx) => {
+      if (af.locked) return af;
+      const st = statPool[Math.floor(Math.random() * statPool.length)];
       return {
-        ...prev,
-        inventory: nextInv.map((i) => (i.uid === equipUid ? { ...i, affixes: rerolled } : i)),
+        id: `af_${idx}_${st}_${Date.now() % 999}`,
+        stat: st,
+        value: rollAffixValue(st, state.level, mult),
+        locked: false,
       };
     });
+
+    sfx.playSuccessFanfare();
+    setState((prev) => {
+      const nextInv = consumeOneByRef(prev.inventory, 'recast_talisman') ?? prev.inventory;
+      return {
+        ...prev,
+        stones: prev.stones - stoneFee,
+        inventory: nextInv.map((i) => (i.uid === equipUid ? { ...i, affixes: newAffixes } : i)),
+        questCounters: {
+          ...prev.questCounters,
+          forgesCount: prev.questCounters.forgesCount + 1,
+        },
+      };
+    });
+    pushLog(`[洗炼完成] 【${eq.name}】鉴定属性已重铸！`);
+  };
+
+  const handleEnchantEquip = (equipUid: string) => {
+    const eq = state.inventory.find((i) => i.uid === equipUid);
+    if (!eq) return;
+    if (state.stones < 480) {
+      pushLog('[附魔] 石子不足 480！');
+      return;
+    }
+    const hasTalisman = Boolean(consumeOneByRef(state.inventory, 'recast_talisman'));
+    if (!hasTalisman && state.coupons < 25) {
+      pushLog('[附魔] 缺少洗炼附魔符（且礼券不足 25）！');
+      return;
+    }
+    const pool: StatKey[] = ['str', 'agi', 'sta', 'maxAtk', 'crit', 'dodge', 'hit', 'hp'];
+    const st = pool[Math.floor(Math.random() * pool.length)];
+    const val = rollAffixValue(st, state.level + 3, 0.95);
+    sfx.playSuccessFanfare();
+    setState((prev) => {
+      const nextInv = hasTalisman
+        ? consumeOneByRef(prev.inventory, 'recast_talisman') ?? prev.inventory
+        : prev.inventory;
+      return {
+        ...prev,
+        stones: prev.stones - 480,
+        coupons: hasTalisman ? prev.coupons : prev.coupons - 25,
+        inventory: nextInv.map((i) =>
+          i.uid === equipUid ? { ...i, enchantBonus: { stat: st, value: val } } : i
+        ),
+        questCounters: {
+          ...prev.questCounters,
+          forgesCount: prev.questCounters.forgesCount + 1,
+        },
+      };
+    });
+    pushLog(`[装备附魔] 【${eq.name}】注入附魔：${STAT_LABELS[st]} +${val}！`);
   };
 
   const handleDrillSocket = (equipUid: string) => {
+    const eq = state.inventory.find((i) => i.uid === equipUid);
+    if (!eq || (eq.maxSockets ?? 0) >= 3) return;
+    const hasDrill = Boolean(consumeOneByRef(state.inventory, 'socket_drill'));
+    if (!hasDrill && state.gold < 35) {
+      pushLog('[打孔] 缺少【金刚打孔锥】（且金子不足 35）！');
+      return;
+    }
+    sfx.playSuccessFanfare();
     setState((prev) => {
-      const eq = prev.inventory.find((i) => i.uid === equipUid);
-      if (!eq || (eq.maxSockets ?? 1) >= 3) return prev;
-      const nextInv = consumeOneByRef(prev.inventory, 'socket_drill');
-      if (!nextInv) {
-        setToast('⚠️ 缺少【金刚打孔锥】，可在木叶杂货铺购买！');
-        return prev;
-      }
-      const nextS = (eq.maxSockets ?? 1) + 1;
-      setToast(`🔩 打孔成功！【${eq.name}】已扩展至 ${nextS} 孔！`);
+      const nextInv = hasDrill
+        ? consumeOneByRef(prev.inventory, 'socket_drill') ?? prev.inventory
+        : prev.inventory;
       return {
         ...prev,
-        inventory: nextInv.map((i) => (i.uid === equipUid ? { ...i, maxSockets: nextS } : i)),
+        gold: hasDrill ? prev.gold : prev.gold - 35,
+        inventory: nextInv.map((i) =>
+          i.uid === equipUid ? { ...i, maxSockets: (i.maxSockets ?? 0) + 1 } : i
+        ),
+        questCounters: {
+          ...prev.questCounters,
+          forgesCount: prev.questCounters.forgesCount + 1,
+        },
       };
     });
+    pushLog(`[打孔成功] 【${eq.name}】成功开辟第 ${(eq.maxSockets ?? 0) + 1} 个宝石镶嵌孔！`);
   };
 
   const handleInlayGem = (equipUid: string, gemItemUid: string) => {
-    setState((prev) => {
-      const eq = prev.inventory.find((i) => i.uid === equipUid);
-      const gemItem = prev.inventory.find((i) => i.uid === gemItemUid);
-      if (!eq || !gemItem) return prev;
-      const curGems = eq.gems ?? [];
-      if (curGems.length >= (eq.maxSockets ?? 1)) {
-        setToast('⚠️ 该装备宝石孔位已满，请先打孔或摘除旧宝石！');
-        return prev;
-      }
-      const nextInv = prev.inventory
+    const eq = state.inventory.find((i) => i.uid === equipUid);
+    const gemItem = state.inventory.find((i) => i.uid === gemItemUid);
+    if (!eq || !gemItem) return;
+    const maxS = eq.maxSockets ?? 0;
+    const curGems = eq.gems ?? [];
+    if (curGems.length >= maxS) {
+      pushLog('[镶嵌] 该装备暂无空余宝石孔，请先前往【铸造屋→打孔】开孔！');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory
         .map((i) => {
-          if (i.uid === equipUid) return { ...i, gems: [...curGems, gemItem.refId] };
           if (i.uid === gemItemUid) return { ...i, count: i.count - 1 };
+          if (i.uid === equipUid) return { ...i, gems: [...curGems, gemItem.refId] };
           return i;
         })
-        .filter((i) => i.count > 0);
-      setToast(`💎 成功将【${gemItem.name}】镶嵌至【${eq.name}】！`);
-      return { ...prev, inventory: nextInv };
-    });
+        .filter((i) => i.count > 0),
+    }));
+    pushLog(`[宝石镶嵌] 已将【${gemItem.name}】镶嵌至【${eq.name}】！`);
   };
 
   const handleRemoveGem = (equipUid: string, gemIndex: number) => {
+    const eq = state.inventory.find((i) => i.uid === equipUid);
+    if (!eq || !eq.gems || !eq.gems[gemIndex]) return;
+    const removedGemId = eq.gems[gemIndex];
     setState((prev) => {
-      const eq = prev.inventory.find((i) => i.uid === equipUid);
-      if (!eq || !eq.gems || !eq.gems[gemIndex]) return prev;
-      const removedGemId = eq.gems[gemIndex];
-      const remaining = eq.gems.filter((_, idx) => idx !== gemIndex);
+      const nextGems = (eq.gems ?? []).filter((_, idx) => idx !== gemIndex);
       let nextInv = prev.inventory.map((i) =>
-        i.uid === equipUid ? { ...i, gems: remaining } : i
+        i.uid === equipUid ? { ...i, gems: nextGems } : i
       );
       nextInv = addOrStackItem(nextInv, createGemItem(removedGemId, 1));
-      setToast('💎 已无损摘除宝石并退回行囊！');
       return { ...prev, inventory: nextInv };
     });
+    pushLog('[宝石摘除] 宝石已摘除并退回背包。');
   };
 
   const handleBuyShopItem = (
-    kind: 'consumable' | 'gem',
-    refId: string,
-    price: number,
-    currency: 'stones' | 'coupons'
+    payload:
+      | { kind: 'consumable' | 'gem'; refId: string; price: number; currency: 'stones' | 'coupons' | 'gold' }
+      | { kind: 'equip'; item: InventoryItem; price: number; currency: 'stones' | 'coupons' | 'gold' }
   ) => {
+    const { price, currency } = payload;
+    if (currency === 'stones' && state.stones < price) {
+      pushLog(`[商店] 石子不足（需要 ${price} 石子）！`);
+      return;
+    }
+    if (currency === 'coupons' && state.coupons < price && state.gold < price) {
+      pushLog(`[商店] 礼券不足（需要 ${price} 礼券）！`);
+      return;
+    }
+    const created =
+      payload.kind === 'equip'
+        ? { ...payload.item, uid: `eq_shop_${Date.now()}_${Math.floor(Math.random() * 999)}` }
+        : payload.kind === 'gem'
+          ? createGemItem(payload.refId, 1)
+          : createConsumableItem(payload.refId, 1);
+
     setState((prev) => {
-      if (currency === 'stones' && prev.stones < price) {
-        setToast('⚠️ 石子不足！可通过野外刷怪、家园收菜或虚夜宫获取。');
-        return prev;
-      }
-      if (currency === 'coupons' && prev.coupons < price) {
-        setToast('⚠️ 礼券不足！可通过竞技场、家园果实或《亲热天堂》获取。');
-        return prev;
-      }
-      const newItem =
-        kind === 'consumable' ? createConsumableItem(refId, 1) : createGemItem(refId, 1);
-      setToast(`🏮 购买成功：获得【${newItem.name}】！`);
+      const useGoldFallback = currency === 'coupons' && prev.coupons < price;
       return {
         ...prev,
         stones: currency === 'stones' ? prev.stones - price : prev.stones,
-        coupons: currency === 'coupons' ? prev.coupons - price : prev.coupons,
-        inventory: addOrStackItem(prev.inventory, newItem),
+        coupons: currency === 'coupons' && !useGoldFallback ? prev.coupons - price : prev.coupons,
+        gold:
+          currency === 'gold' || useGoldFallback ? prev.gold - price : prev.gold,
+        inventory: addOrStackItem(prev.inventory, created),
       };
     });
+    pushLog(`[商店] 成功购入【${created.name}】！`);
   };
 
-  // ================= 3-IN-1 SYNTHESIS EXECUTION =================
-  const handleExecuteSynthesis = (slotUids: [string, string, string]) => {
-    const items = slotUids.map((id) => state.inventory.find((i) => i.uid === id) ?? null) as [
+  // ================= SKILLS =================
+  const handleToggleSkill = (skillId: string) => {
+    if (state.equippedSkills.includes(skillId)) {
+      setState((prev) => ({
+        ...prev,
+        equippedSkills: prev.equippedSkills.filter((id) => id !== skillId),
+      }));
+      return;
+    }
+    if (state.equippedSkills.length >= 6) {
+      pushLog('[技能] 已装备技能栏已满 6 格，请先点击下方已装备技能或【全部卸下】！');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      equippedSkills: [...prev.equippedSkills, skillId],
+    }));
+  };
+
+  const handleUnequipAllSkills = () => {
+    setState((prev) => ({ ...prev, equippedSkills: [] }));
+    pushLog('[技能] 已全部卸下出战忍术，请重新点选技能装配。');
+  };
+
+  const handleApplyPreset = (skillIds: string[]) => {
+    setState((prev) => ({ ...prev, equippedSkills: skillIds.slice(0, 6) }));
+    pushLog('[技能] 已一键装配经典 6 槽流派忍术！');
+  };
+
+  const handleUpgradeMastery = (school: SkillSchool) => {
+    const cur = state.schoolMasteryLevels[school] ?? 1;
+    if (cur >= 20) return;
+    const cost = cur * 500;
+    if (state.stones < cost) {
+      pushLog(`[精通] 石子不足（修炼需要 ${cost} 石子）！`);
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      stones: prev.stones - cost,
+      schoolMasteryLevels: { ...prev.schoolMasteryLevels, [school]: cur + 1 },
+    }));
+    pushLog(`[忍术精通] 精通等级提升至 Lv.${cur + 1}！`);
+  };
+
+  // ================= 3-IN-1 SYNTHESIS =================
+  const handleExecuteSynthesis = (
+    slotUids: [string, string, string]
+  ): { success: boolean; message: string; created?: InventoryItem } => {
+    const items = slotUids.map((u) => state.inventory.find((i) => i.uid === u) ?? null) as [
       InventoryItem | null,
       InventoryItem | null,
-      InventoryItem | null,
+      InventoryItem | null
     ];
-    const preview = getSynthesisPreview(items, state.gm.enabled && state.gm.alwaysSynthSuccess);
+    const preview = getSynthesisPreview(
+      items,
+      state.gm.enabled && state.gm.alwaysSynthSuccess
+    );
     if (!preview || !items[0] || !items[1] || !items[2]) {
-      return { success: false, message: '合成材料无效！' };
+      return { success: false, message: '合成材料无效，请重新放入3件道具。' };
     }
     if (state.stones < preview.stoneCost) {
       return { success: false, message: `石子不足（需要 ${preview.stoneCost} 石子）！` };
     }
 
-    const rollOk = Math.random() * 100 <= preview.successRate;
+    const ok = Math.random() * 100 <= preview.successRate;
+    if (ok) {
+      const created = preview.execute(state.level);
+      setState((prev) => {
+        let inv = [...prev.inventory];
+        for (const uid of slotUids) {
+          const idx = inv.findIndex((x) => x.uid === uid);
+          if (idx >= 0) {
+            if (inv[idx].count > 1) inv[idx] = { ...inv[idx], count: inv[idx].count - 1 };
+            else inv.splice(idx, 1);
+          }
+        }
+        inv = addOrStackItem(inv, created);
+        const collected =
+          created.kind === 'outfit' && !prev.collectedOutfitIds.includes(created.refId)
+            ? [...prev.collectedOutfitIds, created.refId]
+            : prev.collectedOutfitIds;
+        return {
+          ...prev,
+          stones: prev.stones - preview.stoneCost,
+          collectedOutfitIds: collected,
+          inventory: inv,
+          questCounters: {
+            ...prev.questCounters,
+            synthsCount: prev.questCounters.synthsCount + 1,
+          },
+        };
+      });
+      const msg = `合成大成功！获得【${created.name}${
+        (created.plusLevel ?? 0) > 0 ? ` +${created.plusLevel}` : ''
+      }】！`;
+      pushLog(`[合成] ${msg}`);
+      return { success: true, message: msg, created };
+    }
 
-    // Deduct 1 count from each of the 3 uids (if失败, preserve highest synthValue main item!)
-    const sortedByValue = [...items].sort((a, b) => (b?.synthValue ?? 0) - (a?.synthValue ?? 0));
-    const preservedUidOnFail = sortedByValue[0]?.uid;
-
-    let nextInv = [...state.inventory];
-    slotUids.forEach((uid, idx) => {
-      if (!rollOk && idx === 0 && uid === preservedUidOnFail) return;
-      const pos = nextInv.findIndex((x) => x.uid === uid);
-      if (pos >= 0) {
-        if (nextInv[pos].count > 1) {
-          nextInv[pos] = { ...nextInv[pos], count: nextInv[pos].count - 1 };
-        } else {
-          nextInv.splice(pos, 1);
+    // Failure: Main Item (slot 0) kept safely!
+    setState((prev) => {
+      const inv = [...prev.inventory];
+      for (const uid of [slotUids[1], slotUids[2]]) {
+        const idx = inv.findIndex((x) => x.uid === uid);
+        if (idx >= 0) {
+          if (inv[idx].count > 1) inv[idx] = { ...inv[idx], count: inv[idx].count - 1 };
+          else inv.splice(idx, 1);
         }
       }
-    });
-
-    if (!rollOk) {
-      setState((prev) => ({
+      return {
         ...prev,
         stones: prev.stones - preview.stoneCost,
-        inventory: nextInv,
-      }));
-      return {
-        success: false,
-        message: `💨 合成炉冒出一缕黑烟……熔炼失败！主材料已为你自动保护留存。`,
+        inventory: inv,
+        questCounters: {
+          ...prev.questCounters,
+          synthsCount: prev.questCounters.synthsCount + 1,
+        },
       };
-    }
-
-    const created = preview.execute(state.level);
-    nextInv = addOrStackItem(nextInv, created);
-    const nextCollected =
-      created.kind === 'outfit' && !state.collectedOutfitIds.includes(created.refId)
-        ? [...state.collectedOutfitIds, created.refId]
-        : state.collectedOutfitIds;
-
-    setState((prev) => ({
-      ...prev,
-      stones: prev.stones - preview.stoneCost,
-      collectedOutfitIds: nextCollected,
-      inventory: nextInv,
-    }));
-    const msg = `🎉 三合一金光乍现！成功炼成【${created.name}${(created.plusLevel ?? 0) > 0 ? ` +${created.plusLevel}` : ''}】！`;
-    setToast(msg);
-    return { success: true, message: msg, created };
+    });
+    const failMsg = `合成未能成功（主物品【${items[0].name}】已安全保留）。`;
+    pushLog(`[合成] ${failMsg}`);
+    return { success: false, message: failMsg };
   };
 
-  // ================= BATTLE LAUNCH & REWARD SETTLEMENT =================
-  const launchBattle = (ctx: ActiveBattleContext, staminaCost = 0) => {
-    if (staminaCost > 0 && state.staminaPts < staminaCost) {
-      setToast('⚠️ 行动体力不足！可回天使城【一乐拉面馆】免费吃面或使用饭团/木叶秘药补充。');
+  // ================= EXPLORE 5-CARD FLIP, JARS & SLAVES =================
+  const handleRollExploreCards = (zoneId: string): CardPrizeOption[] | null => {
+    if (state.staminaPts < 4) {
+      pushLog('[行动力不足] 野外探索需 4 点行动力，点击顶部行动力条右侧 [+] 或回城找纲手吃拉面补满！');
+      return null;
+    }
+    const zone = WORLD_ZONES.find((z) => z.id === zoneId) ?? WORLD_ZONES[0];
+    setState((prev) => ({
+      ...prev,
+      staminaPts: prev.staminaPts - 4,
+      questCounters: {
+        ...prev.questCounters,
+        explorationsCount: prev.questCounters.explorationsCount + 1,
+      },
+    }));
+
+    const eq1 = generateEquipment(
+      state.level,
+      rollZoneEquipQuality(zone.dropRarityWeights, true)
+    );
+    const eq2 = generateEquipment(state.level, 'blue_2s', undefined, undefined, {
+      unidentified: Math.random() < 0.35,
+    });
+    const poolMats = ['watermelon', 'red_chili', 'anon_card', 'icha_page_3', 'pet_egg_30', 'healing_capsule'];
+    const matA = createConsumableItem(poolMats[Math.floor(Math.random() * poolMats.length)], 1);
+    const rareOutOrBox =
+      Math.random() < 0.35
+        ? createConsumableItem('blue_outfit_box', 1)
+        : createConsumableItem('exp_seal', 1);
+
+    return [
+      { label: eq1.name, subLabel: `价值${eq1.synthValue} 装备`, item: eq1 },
+      { label: `${matA.name} ×1`, subLabel: `价值${matA.synthValue} 道具`, item: matA },
+      {
+        label: `石子 +${380 + state.level * 45}`,
+        subLabel: '野外发现钱袋',
+        stones: 380 + state.level * 45,
+      },
+      { label: rareOutOrBox.name, subLabel: '稀有秘宝', item: rareOutOrBox },
+      { label: eq2.name, subLabel: eq2.unidentified ? '神秘未鉴定装备' : '稀有2S装备', item: eq2 },
+    ].sort(() => Math.random() - 0.5);
+  };
+
+  const handlePeekExploreCard = (): boolean => {
+    if (state.stones < 50) {
+      pushLog('[偷看] 石子不足 50，无法偷看忍牌！');
+      return false;
+    }
+    setState((prev) => ({ ...prev, stones: prev.stones - 50 }));
+    pushLog('[野外探索] 花费 50 石子发动白眼偷看了一张忍牌！');
+    return true;
+  };
+
+  const handleClaimExploreCard = (picked: CardPrizeOption) => {
+    setState((prev) => ({
+      ...prev,
+      stones: prev.stones + (picked.stones ?? 0),
+      medals: prev.medals + (picked.medals ?? 0),
+      inventory: picked.item ? addOrStackItem(prev.inventory, picked.item) : prev.inventory,
+      questCounters: {
+        ...prev.questCounters,
+        cardFlipsCount: prev.questCounters.cardFlipsCount + 1,
+      },
+    }));
+    pushLog(`[野外翻牌] 翻开绿牌获得【${picked.label}】！`);
+  };
+
+  const handleBuyFauxBody = () => {
+    if (state.gold < 20) {
+      pushLog('[虚夜宫] 金子不足 20 枚！');
       return;
     }
-    if (staminaCost > 0) {
-      setState((prev) => ({ ...prev, staminaPts: prev.staminaPts - staminaCost }));
+    setState((prev) => ({
+      ...prev,
+      gold: prev.gold - 20,
+      fauxBodies: prev.fauxBodies + 1,
+    }));
+    pushLog('[虚夜宫] 购入 1 具替身义骸！');
+  };
+
+  const handleSmashJar = (
+    jarType: JarTypeId,
+    batchCount: number
+  ): { ok: boolean; rewards: { text: string; item?: InventoryItem }[]; errorMsg?: string } => {
+    const unitCost =
+      jarType === 'mystery' ? 18 : jarType === 'high' ? 80 : jarType === 'junior' ? 45 : 20;
+    const isGold = jarType === 'mystery';
+    const totalCost = unitCost * batchCount;
+
+    if (isGold && state.gold < totalCost) {
+      const err = `金子不足 ${totalCost} 枚！挑战虚夜宫领主或完成任务可赢取金子。`;
+      pushLog(`[抽奖罐子] ${err}`);
+      return { ok: false, rewards: [], errorMsg: err };
     }
-    setBattleCtx(ctx);
+    if (!isGold && state.medals < totalCost) {
+      const err = `奖牌不足 ${totalCost} 枚！去竞技场击败对手或压榨奴隶可获取奖牌。`;
+      pushLog(`[抽奖罐子] ${err}`);
+      return { ok: false, rewards: [], errorMsg: err };
+    }
+
+    const rewards: { text: string; item?: InventoryItem }[] = [];
+    const createdItems: InventoryItem[] = [];
+    let bonusStones = 0;
+
+    for (let b = 0; b < batchCount; b++) {
+      const roll = Math.random();
+      let created: InventoryItem | undefined;
+      let text = '';
+
+      if (jarType === 'mystery' || jarType === 'high') {
+        if (roll < 0.3) {
+          const oranges = OUTFITS.filter((o) => o.rarity === 'orange');
+          const o = oranges[Math.floor(Math.random() * oranges.length)];
+          created = createOutfitItem(o.id, 0);
+          text = `★橙衣【${created.name}】`;
+        } else if (roll < 0.55) {
+          const p40 = PETS.filter((p) => p.synthValue === 40);
+          const p = p40[Math.floor(Math.random() * p40.length)];
+          created = createPetItem(p.id, 0);
+          text = `★神宠【${p.name}】`;
+        } else if (roll < 0.84) {
+          created = generateEquipment(state.level, roll < 0.68 ? 'gold_4s' : 'orange_3s');
+          text = created.name;
+        } else {
+          created = createConsumableItem('lucky_gem', 1);
+          text = '幸运宝石 ×1';
+        }
+      } else if (jarType === 'junior') {
+        if (roll < 0.28) {
+          const blues = OUTFITS.filter((o) => o.rarity === 'blue');
+          const o = blues[Math.floor(Math.random() * blues.length)];
+          created = createOutfitItem(o.id, 0);
+          text = `蓝衣【${created.name}】`;
+        } else if (roll < 0.4) {
+          const oranges = OUTFITS.filter((o) => o.rarity === 'orange');
+          const o = oranges[Math.floor(Math.random() * oranges.length)];
+          created = createOutfitItem(o.id, 0);
+          text = `★欧皇橙衣【${created.name}】`;
+        } else if (roll < 0.72) {
+          created = generateEquipment(state.level, 'orange_3s');
+          text = created.name;
+        } else {
+          created = createConsumableItem('pet_egg_30', 1);
+          text = '野生宠物罐 ×1';
+        }
+      } else {
+        // 小学生彩罐
+        if (roll < 0.22) {
+          const blues = OUTFITS.filter((o) => o.rarity === 'blue');
+          const o = blues[Math.floor(Math.random() * blues.length)];
+          created = createOutfitItem(o.id, 0);
+          text = `蓝衣【${created.name}】`;
+        } else if (roll < 0.52) {
+          created = generateEquipment(state.level, roll < 0.36 ? 'orange_3s' : 'blue_2s');
+          text = created.name;
+        } else if (roll < 0.84) {
+          const mats = ['watermelon', 'anon_card', 'pet_egg_30', 'enhance_stone', 'recast_talisman', 'exp_seal'];
+          created = createConsumableItem(mats[Math.floor(Math.random() * mats.length)], 1);
+          text = `${created.name} ×1`;
+        } else {
+          bonusStones += 1000;
+          text = '石子 +1000';
+        }
+      }
+
+      if (created) createdItems.push(created);
+      rewards.push({ text, item: created });
+    }
+
+    setState((prev) => {
+      let inv = prev.inventory;
+      let collected = [...prev.collectedOutfitIds];
+      createdItems.forEach((ci) => {
+        inv = addOrStackItem(inv, ci);
+        if (ci.kind === 'outfit' && !collected.includes(ci.refId)) {
+          collected = [...collected, ci.refId];
+        }
+      });
+      return {
+        ...prev,
+        medals: isGold ? prev.medals : prev.medals - totalCost,
+        gold: isGold ? prev.gold - totalCost : prev.gold,
+        stones: prev.stones + bonusStones,
+        collectedOutfitIds: collected,
+        inventory: inv,
+        questCounters: {
+          ...prev.questCounters,
+          jarsSmashed: prev.questCounters.jarsSmashed + batchCount,
+        },
+      };
+    });
+
+    pushLog(`[抽奖罐子] 砸开彩罐×${batchCount}：获得 ${rewards.map((r) => r.text).join('、')}！`);
+    return { ok: true, rewards };
+  };
+
+  const handleCaptureRivalServant = (
+    name: string,
+    title: string,
+    outfitId: string,
+    level: number
+  ) => {
+    if (state.servants.some((s) => s.name === name)) {
+      pushLog(`[奴隶小屋] 【${name}】已经是你的奴隶了！`);
+      return;
+    }
+    const nextServant = {
+      id: `srv_${Date.now()}`,
+      name,
+      title,
+      outfitId,
+      level,
+      capturedAt: Date.now(),
+      lastInteractedAt: 0,
+      mood: '技不如人甘拜下风，主人饶命！',
+    };
+    setState((prev) => ({
+      ...prev,
+      servants: [nextServant, ...prev.servants].slice(0, 3),
+    }));
+    pushLog(`[奴隶抓捕] 成功将手下败将【${name}】关入奴隶小屋！`);
+  };
+
+  const handleInteractServant = (
+    servantId: string,
+    action: 'comfort' | 'torment' | 'tax' | 'release'
+  ) => {
+    const sv = state.servants.find((s) => s.id === servantId);
+    if (!sv) return;
+
+    if (action === 'release') {
+      setState((prev) => ({
+        ...prev,
+        servants: prev.servants.filter((s) => s.id !== servantId),
+      }));
+      pushLog(`[奴隶小屋] 你释放了【${sv.name}】。`);
+      return;
+    }
+
+    if (action === 'comfort') {
+      const expGain = 95 + sv.level * 18;
+      setState((prev) => {
+        const lv = addExpAndLevelUp(prev, expGain);
+        return {
+          ...prev,
+          level: lv.nextLevel,
+          exp: lv.nextExp,
+          servants: prev.servants.map((s) =>
+            s.id === servantId ? { ...s, mood: '主人赏的一乐拉面真香！' } : s
+          ),
+          questCounters: {
+            ...prev.questCounters,
+            servantsInteracted: prev.questCounters.servantsInteracted + 1,
+          },
+        };
+      });
+      pushLog(`[奴隶互动] 安抚【${sv.name}】，获得经验 +${expGain}！`);
+      return;
+    }
+
+    if (action === 'torment') {
+      const stoneGain = 420 + sv.level * 35;
+      setState((prev) => ({
+        ...prev,
+        stones: prev.stones + stoneGain,
+        servants: prev.servants.map((s) =>
+          s.id === servantId ? { ...s, mood: '正在天使城满头大汗搬砖劳作中…' } : s
+        ),
+        questCounters: {
+          ...prev.questCounters,
+          servantsInteracted: prev.questCounters.servantsInteracted + 1,
+        },
+      }));
+      pushLog(`[奴隶苦力] 派【${sv.name}】打工，收获 +${stoneGain} 石子！`);
+      return;
+    }
+
+    const stoneTax = 260 + sv.level * 22;
+    const medalTax = 8;
+    setState((prev) => ({
+      ...prev,
+      stones: prev.stones + stoneTax,
+      medals: prev.medals + medalTax,
+      servants: prev.servants.map((s) =>
+        s.id === servantId ? { ...s, mood: '私房奖牌都被主人收走砸罐子啦…' } : s
+      ),
+      questCounters: {
+        ...prev.questCounters,
+        servantsInteracted: prev.questCounters.servantsInteracted + 1,
+      },
+    }));
+    pushLog(`[压榨收贡] 从【${sv.name}】处收缴：+${stoneTax} 石子、+${medalTax} 奖牌！`);
+  };
+
+  // ================= QUESTS CLAIM =================
+  const handleQuestClick = (q: QuestDef) => {
+    const prog = q.getProgress(state);
+    const done = prog.current >= prog.target;
+    const claimed = state.claimedQuestIds.includes(q.id);
+    if (claimed) return;
+
+    if (!done) {
+      sfx.playClick();
+      openOrSwitchWindow(q.targetWindow);
+      return;
+    }
+
+    sfx.playSuccessFanfare();
+    setState((prev) => {
+      const lv = addExpAndLevelUp(prev, q.rewards.exp);
+      let inv = prev.inventory;
+      if (q.rewards.itemRefId) {
+        inv = addOrStackItem(
+          inv,
+          createConsumableItem(q.rewards.itemRefId, q.rewards.itemCount ?? 1)
+        );
+      }
+      return {
+        ...prev,
+        level: lv.nextLevel,
+        exp: lv.nextExp,
+        stones: prev.stones + q.rewards.stones,
+        medals: prev.medals + (q.rewards.medals ?? 0),
+        gold: prev.gold + (q.rewards.gold ?? 0),
+        inventory: inv,
+        claimedQuestIds: [...prev.claimedQuestIds, q.id],
+      };
+    });
+    pushLog(
+      `[任务领奖] 完成【${q.title}】：+${q.rewards.exp}经验、+${q.rewards.stones}石子！`
+    );
+  };
+
+  // ================= BATTLES LAUNCH & SETTLEMENT =================
+  const handleStartWildBattle = (enemy: EnemyTemplate, zoneId: string, bonusMult = 1) => {
+    const cost = bonusMult > 1 ? 5 : 3;
+    if (state.staminaPts < cost) {
+      pushLog(`[行动力不足] 需要 ${cost} 点行动力，点击左上角行动力条 [+] 即可快速补满！`);
+      return;
+    }
+    const zone = WORLD_ZONES.find((z) => z.id === zoneId) ?? WORLD_ZONES[0];
+    setState((prev) => ({ ...prev, staminaPts: prev.staminaPts - cost }));
+    const playerF = buildPlayerFighter(state, stats);
+    const enemyF = buildEnemyFighter(enemy, 'right');
+    setBattleCtx({
+      id: `bat_wild_${Date.now()}`,
+      title: `${zone.name.split('（')[0]} · ${enemy.name}`,
+      bgType: zone.bg,
+      leftTeam: [playerF],
+      rightTeam: [enemyF],
+      kind: 'wild',
+      meta: { enemy, zoneId, bonusMult },
+    });
+  };
+
+  const handleStartLasNoches = (floor: number) => {
+    const enemy = getLasNochesEnemy(floor);
+    const playerF = buildPlayerFighter(state, stats);
+    setBattleCtx({
+      id: `bat_ln_${floor}_${Date.now()}`,
+      title: `恶魔城·虚夜宫 第 ${floor} 层`,
+      bgType: 'las_noches',
+      leftTeam: [playerF],
+      rightTeam: [buildEnemyFighter(enemy, 'right')],
+      kind: 'las_noches',
+      meta: { floor, enemy },
+    });
+  };
+
+  const handleSweepLasNoches = () => {
+    if (state.lasNochesFloor <= 0) return;
+    const stones = state.lasNochesFloor * 190;
+    const exp = state.lasNochesFloor * 125;
+    const coupons = Math.max(15, state.lasNochesFloor * 5);
+    setState((prev) => {
+      const lv = addExpAndLevelUp(prev, exp);
+      return {
+        ...prev,
+        level: lv.nextLevel,
+        exp: lv.nextExp,
+        stones: prev.stones + stones,
+        coupons: prev.coupons + coupons,
+      };
+    });
+    pushLog(
+      `[虚夜宫扫荡] 自动挑战前 ${state.lasNochesFloor} 层：+${exp}经验、+${stones}石子、+${coupons}礼券！`
+    );
+  };
+
+  const handleStartValhalla = (
+    stage: ValhallaStage,
+    companions: EnemyTemplate[],
+    hardMode: boolean
+  ) => {
+    const playerF = buildPlayerFighter(state, stats);
+    const allyFighters = companions.map((c) => buildEnemyFighter(c, 'left'));
+    const rawEnemies = stage.waves[0];
+    const enemyFighters = rawEnemies.map((e) => {
+      const scaled = hardMode
+        ? {
+            ...e,
+            hp: Math.round(e.hp * 1.35),
+            minAtk: Math.round(e.minAtk * 1.28),
+            maxAtk: Math.round(e.maxAtk * 1.28),
+          }
+        : e;
+      return buildEnemyFighter(scaled, 'right');
+    });
+    setBattleCtx({
+      id: `bat_vh_${Date.now()}`,
+      title: `${stage.name}${hardMode ? ' [困难]' : ''}`,
+      bgType: stage.bg,
+      leftTeam: [playerF, ...allyFighters],
+      rightTeam: enemyFighters,
+      kind: 'valhalla',
+      meta: { valhallaStage: stage, hardMode },
+    });
+  };
+
+  const handleStartArena = (
+    rivalId: string,
+    rank: number,
+    enemy: EnemyTemplate,
+    medals: number,
+    coupons: number
+  ) => {
+    const playerF = buildPlayerFighter(state, stats);
+    setBattleCtx({
+      id: `bat_arena_${rank}_${Date.now()}`,
+      title: `竞技场 · 挑战 ${enemy.name}`,
+      bgType: 'arena_dojo',
+      leftTeam: [playerF],
+      rightTeam: [buildEnemyFighter(enemy, 'right')],
+      kind: 'arena',
+      meta: { arenaRivalId: rivalId, arenaRank: rank, enemy, medals, coupons },
+    });
   };
 
   const handleBattleComplete = useCallback(
     (winner: 'left' | 'right') => {
-      setBattleCtx((prevCtx) => {
-        if (!prevCtx || prevCtx.result) return prevCtx;
+      setBattleCtx((curr) => {
+        if (!curr || curr.result) return curr;
 
         if (winner === 'right') {
-          return {
-            ...prevCtx,
-            result: {
-              winner: 'right',
-              summary: '惜败收场！建议前往【忍术馆】切换克制流派预设，或在【合成屋 / 铁匠铺】提升外套与装备后再战！',
-            },
-          };
+          let loseMsg =
+            '战斗惜败！建议前往【合成屋】提升外套/灵宠、去【铸造屋】强化兵甲或调整【技能克制流派】后再战！';
+          setState((prev) => {
+            if (curr.kind === 'las_noches' && prev.fauxBodies > 0) {
+              return { ...prev, fauxBodies: prev.fauxBodies - 1 };
+            }
+            if (curr.kind === 'arena') {
+              return { ...prev, arenaWinStreak: 0 };
+            }
+            return prev;
+          });
+          if (curr.kind === 'las_noches') {
+            loseMsg = '虚夜宫挑战失利！已自动消耗 1 具【义骸】免除掉层惩罚，可调整技能后继续挑战本层！';
+          }
+          pushLog(`[战斗] ${loseMsg}`);
+          return { ...curr, result: { winner, summary: loseMsg } };
         }
 
-        // Player Victory Rewards!
-        let summaryText = '';
-        setState((prev) => {
-          let expGain = 0;
-          let stoneGain = 0;
-          let couponGain = 0;
-          let goldGain = 0;
-          let nextFloor = prev.lasNochesFloor;
-          let nextRank = prev.arenaRank;
-          let nextArenaPts = prev.arenaPoints;
-          let nextInv = [...prev.inventory];
-          let nextCollected = [...prev.collectedOutfitIds];
-          const lootNames: string[] = [];
+        // Compute deterministic rewards once outside setState updater!
+        let summary = '';
+        const lootItems: InventoryItem[] = [];
 
-          if (prevCtx.kind === 'wild' && prevCtx.meta.enemy) {
-            expGain = prevCtx.meta.enemy.expReward;
-            stoneGain = prevCtx.meta.enemy.stoneReward;
-            const zone =
-              WORLD_ZONES.find((z) => z.id === prevCtx.meta.zoneId) ?? WORLD_ZONES[0];
-            if (Math.random() < 0.72) {
-              const q = rollZoneEquipQuality(
-                zone.dropRarityWeights,
-                prev.gm.enabled && prev.gm.tripleDropRate
-              );
-              const eq = generateEquipment(prev.level, q);
-              nextInv = [eq, ...nextInv];
-              lootNames.push(eq.name);
-            }
-            if (Math.random() < 0.35) {
-              const pageIds = ['icha_page_1', 'icha_page_2', 'icha_page_3', 'enhance_stone'];
-              const pid = pageIds[Math.floor(Math.random() * pageIds.length)];
-              nextInv = addOrStackItem(nextInv, createConsumableItem(pid, 1));
-              lootNames.push(CONSUMABLE_MAP[pid].name);
-            }
-          } else if (prevCtx.kind === 'las_noches' && prevCtx.meta.floor) {
-            const fl = prevCtx.meta.floor;
-            const foe = getLasNochesEnemy(fl);
-            expGain = Math.round(foe.expReward * 1.4);
-            stoneGain = Math.round(foe.stoneReward * 1.5);
-            couponGain = fl % 5 === 0 ? 90 : 25;
-            goldGain = fl % 5 === 0 ? 35 : 8;
-            if (fl > nextFloor) nextFloor = fl;
-
-            const eqQuality = fl >= 90 ? 'gold_4s' : fl >= 35 || fl % 5 === 0 ? 'orange_3s' : 'blue_2s';
-            const eq = generateEquipment(Math.max(prev.level, Math.round(fl * 0.65)), eqQuality);
-            nextInv = [eq, ...nextInv];
-            lootNames.push(eq.name);
-            if (fl % 5 === 0) {
-              const boxId = fl >= 50 ? 'orange_outfit_box' : 'blue_outfit_box';
-              nextInv = addOrStackItem(nextInv, createConsumableItem(boxId, 1));
-              lootNames.push(CONSUMABLE_MAP[boxId].name);
-            }
-          } else if (prevCtx.kind === 'valhalla' && prevCtx.meta.valhallaStage) {
-            const st = prevCtx.meta.valhallaStage;
-            const hard = Boolean(prevCtx.meta.hardMode);
-            expGain = st.levelReq * (hard ? 75 : 50);
-            stoneGain = Math.round(st.stoneReward * (hard ? 1.6 : 1));
-            couponGain = hard ? 85 : 45;
-            const setEq = generateEquipment(
-              Math.max(prev.level, st.levelReq),
-              hard || st.levelReq >= 45 ? 'gold_4s' : 'orange_3s',
-              undefined,
-              st.setDropName
+        if (curr.kind === 'wild' && curr.meta.enemy && curr.meta.zoneId) {
+          const mult = curr.meta.bonusMult ?? 1;
+          const zone = WORLD_ZONES.find((z) => z.id === curr.meta.zoneId) ?? WORLD_ZONES[0];
+          const expGain = Math.round(curr.meta.enemy.expReward * mult);
+          const stoneGain = Math.round(curr.meta.enemy.stoneReward * mult);
+          const eqDrop = generateEquipment(
+            state.level,
+            rollZoneEquipQuality(
+              zone.dropRarityWeights,
+              (state.gm.enabled && state.gm.tripleDropRate) || mult > 1.5
+            )
+          );
+          lootItems.push(eqDrop);
+          if (Math.random() < 0.35) {
+            const matPool = ['watermelon', 'red_chili', 'icha_page_3', 'anon_card', 'enhance_stone'];
+            lootItems.push(
+              createConsumableItem(matPool[Math.floor(Math.random() * matPool.length)], 1)
             );
-            nextInv = [setEq, ...nextInv];
-            nextInv = addOrStackItem(nextInv, createConsumableItem('enhance_stone', hard ? 4 : 2));
-            lootNames.push(setEq.name, `天外陨铁×${hard ? 4 : 2}`);
-          } else if (prevCtx.kind === 'arena' && prevCtx.meta.arenaRank) {
-            expGain = 120 + prev.level * 22;
-            stoneGain = 900;
-            couponGain = prevCtx.meta.coupons ?? 80;
-            goldGain = prevCtx.meta.gold ?? 25;
-            nextArenaPts += 35;
-            if (prevCtx.meta.arenaRank < nextRank) {
-              nextRank = prevCtx.meta.arenaRank;
-            }
-          } else if (prevCtx.kind === 'boss' && prevCtx.meta.enemy) {
-            expGain = prevCtx.meta.enemy.expReward;
-            stoneGain = prevCtx.meta.enemy.stoneReward;
-            goldGain = prevCtx.meta.gold ?? 120;
-            const eq = generateEquipment(
-              Math.max(prev.level, prevCtx.meta.enemy.level),
-              prevCtx.meta.enemy.level >= 55 ? 'gold_4s' : 'orange_3s'
-            );
-            nextInv = [eq, ...nextInv];
-            nextInv = addOrStackItem(nextInv, createConsumableItem('lucky_gem', 1));
-            lootNames.push(eq.name, '幸运宝石×1');
-            if (Math.random() < 0.42) {
-              const bossOutfit = createOutfitItem(prevCtx.meta.enemy.outfitId, 0);
-              nextInv = [bossOutfit, ...nextInv];
-              if (!nextCollected.includes(bossOutfit.refId)) {
-                nextCollected.push(bossOutfit.refId);
-              }
-              lootNames.push(`★外套【${bossOutfit.name}】`);
-            }
           }
+          summary = `讨伐大捷！经验 +${expGain}、石子 +${stoneGain}，战利品：【${eqDrop.name}】！`;
 
-          const lvRes = addExpAndLevelUp(prev, expGain);
-          summaryText = `🏆 战斗胜利！经验 +${expGain}${lvRes.leveledUp > 0 ? `（升级至 Lv.${lvRes.nextLevel}！）` : ''} · 石子 +${stoneGain}${couponGain > 0 ? ` · 礼券 +${couponGain}` : ''}${goldGain > 0 ? ` · 金子 +${goldGain}` : ''}${lootNames.length > 0 ? ` · 战利品：${lootNames.join('、')}` : ''}`;
+          setState((prev) => {
+            const lv = addExpAndLevelUp(prev, expGain);
+            let inv = prev.inventory;
+            lootItems.forEach((li) => {
+              inv = addOrStackItem(inv, li);
+            });
+            return {
+              ...prev,
+              level: lv.nextLevel,
+              exp: lv.nextExp,
+              stones: prev.stones + stoneGain,
+              inventory: inv,
+              questCounters: {
+                ...prev.questCounters,
+                monstersDefeated: prev.questCounters.monstersDefeated + 1,
+              },
+            };
+          });
+        } else if (curr.kind === 'las_noches' && curr.meta.floor && curr.meta.enemy) {
+          const f = curr.meta.floor;
+          const isBoss = f % 5 === 0;
+          const expGain = curr.meta.enemy.expReward;
+          const stoneGain = curr.meta.enemy.stoneReward + f * 55;
+          const couponGain = isBoss ? 85 : 22;
+          const goldGain = isBoss ? 40 : 6;
+          if (isBoss) {
+            lootItems.push(
+              createConsumableItem(f >= 20 ? 'orange_outfit_box' : 'blue_outfit_box', 1)
+            );
+          } else {
+            lootItems.push(generateEquipment(state.level, f >= 25 ? 'orange_3s' : 'blue_2s'));
+          }
+          summary = `突破虚夜宫第 ${f} 层！经验 +${expGain} · 石子 +${stoneGain} · 礼券 +${couponGain} · 金子 +${goldGain}！`;
 
-          return {
+          setState((prev) => {
+            const lv = addExpAndLevelUp(prev, expGain);
+            let inv = prev.inventory;
+            lootItems.forEach((li) => {
+              inv = addOrStackItem(inv, li);
+            });
+            return {
+              ...prev,
+              level: lv.nextLevel,
+              exp: lv.nextExp,
+              stones: prev.stones + stoneGain,
+              coupons: prev.coupons + couponGain,
+              gold: prev.gold + goldGain,
+              lasNochesFloor: Math.max(prev.lasNochesFloor, f),
+              inventory: inv,
+            };
+          });
+        } else if (curr.kind === 'valhalla' && curr.meta.valhallaStage) {
+          const st = curr.meta.valhallaStage;
+          const hard = Boolean(curr.meta.hardMode);
+          const setPiece = generateEquipment(state.level, 'green_set', undefined, st.setId);
+          lootItems.push(setPiece);
+          if (hard) {
+            lootItems.push(generateEquipment(state.level, 'gold_4s'));
+          }
+          const stoneGain = Math.round(st.stoneReward * (hard ? 1.6 : 1));
+          const expGain = 320 + st.levelReq * 26;
+          summary = `英灵殿通关！获得绿色套装【${setPiece.name}】与 +${stoneGain} 石子！`;
+
+          setState((prev) => {
+            const lv = addExpAndLevelUp(prev, expGain);
+            let inv = prev.inventory;
+            lootItems.forEach((li) => {
+              inv = addOrStackItem(inv, li);
+            });
+            return {
+              ...prev,
+              level: lv.nextLevel,
+              exp: lv.nextExp,
+              stones: prev.stones + stoneGain,
+              coupons: prev.coupons + 55,
+              inventory: inv,
+              questCounters: {
+                ...prev.questCounters,
+                monstersDefeated: prev.questCounters.monstersDefeated + 3,
+              },
+            };
+          });
+        } else if (curr.kind === 'arena' && curr.meta.arenaRank) {
+          const newRank = Math.min(state.arenaRank, curr.meta.arenaRank);
+          const streak = state.arenaWinStreak + 1;
+          const medals = (curr.meta.medals ?? 15) + Math.min(20, streak * 3);
+          const coupons = curr.meta.coupons ?? 40;
+          const rivalId = curr.meta.arenaRivalId;
+          summary = `竞技场获胜（${streak}连胜）！已盖章【已击败】，晋升排名 #${newRank}，赢取 +${medals} 奖牌、+30 军阶积分！`;
+
+          setState((prev) => ({
             ...prev,
-            level: lvRes.nextLevel,
-            exp: lvRes.nextExp,
-            stones: prev.stones + stoneGain,
-            coupons: prev.coupons + couponGain,
-            gold: prev.gold + goldGain,
-            lasNochesFloor: nextFloor,
-            arenaRank: nextRank,
-            arenaPoints: nextArenaPts,
-            collectedOutfitIds: nextCollected,
-            inventory: nextInv.slice(0, 140),
-          };
-        });
+            arenaRank: Math.min(prev.arenaRank, curr.meta.arenaRank!),
+            arenaPoints: prev.arenaPoints + 30,
+            arenaWinStreak: prev.arenaWinStreak + 1,
+            arenaDefeatedIds:
+              rivalId && !prev.arenaDefeatedIds.includes(rivalId)
+                ? [...prev.arenaDefeatedIds, rivalId]
+                : prev.arenaDefeatedIds,
+            medals: prev.medals + medals,
+            coupons: prev.coupons + coupons,
+            questCounters: {
+              ...prev.questCounters,
+              arenaWins: prev.questCounters.arenaWins + 1,
+            },
+          }));
+        }
 
-        return {
-          ...prevCtx,
-          result: {
-            winner: 'left',
-            summary: summaryText,
-          },
-        };
+        pushLog(`[战报] ${summary}`);
+        return { ...curr, result: { winner, summary, lootItems } };
       });
     },
-    []
+    [pushLog, state.arenaRank, state.arenaWinStreak, state.gm.enabled, state.gm.tripleDropRate, state.level]
   );
 
+  // Chat submit handler
+  const handleSendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    const txt = chatInput.trim();
+    if (!txt) return;
+    sfx.playClick();
+    pushLog(`[当前] ${state.playerName}：${txt}`);
+    setChatInput('');
+  };
+
+  // Filtered quests for Zone 7 Task Navigation
+  const visibleTrackerQuests = useMemo(() => {
+    const unClaimed = PN1_QUESTS.filter((q) => !state.claimedQuestIds.includes(q.id));
+    if (questNavTab === 'daily') return unClaimed.filter((q) => q.category === 'daily');
+    if (questNavTab === 'active') return unClaimed.slice(0, 4);
+    return unClaimed;
+  }, [state.claimedQuestIds, questNavTab]);
+
+  const hasClaimableQuest = useMemo(
+    () =>
+      PN1_QUESTS.some((q) => {
+        if (state.claimedQuestIds.includes(q.id)) return false;
+        const p = q.getProgress(state);
+        return p.current >= p.target;
+      }),
+    [state]
+  );
+
+  const filteredLogs = useMemo(() => {
+    if (chatChannel === 'sys') return worldLog.filter((l) => l.startsWith('[系统]') || l.startsWith('[任务') || l.startsWith('[商店'));
+    if (chatChannel === 'battle') return worldLog.filter((l) => l.startsWith('[战报]') || l.startsWith('[战斗]') || l.startsWith('[竞技'));
+    if (chatChannel === 'synth') return worldLog.filter((l) => l.startsWith('[合成]') || l.startsWith('[铸造') || l.startsWith('[鉴定'));
+    return worldLog;
+  }, [worldLog, chatChannel]);
+
+  const expNeeded = expForNextLevel(state.level);
+  const expPct = Math.min(100, Math.round((state.exp / expNeeded) * 100));
+  const vpPct = Math.min(100, Math.round((state.staminaPts / state.maxStaminaPts) * 100));
+
+  const isBagSuiteWindow =
+    openWindow === 'bag' ||
+    openWindow === 'character' ||
+    openWindow === 'wardrobe' ||
+    openWindow === 'forge' ||
+    openWindow === 'shop' ||
+    openWindow === 'pets' ||
+    openWindow === 'codex';
+
+  const isAdventureWindow =
+    openWindow === 'world_map' ||
+    openWindow === 'explore' ||
+    openWindow === 'las_noches' ||
+    openWindow === 'valhalla' ||
+    openWindow === 'arena' ||
+    openWindow === 'jars' ||
+    openWindow === 'slaves';
+
+  const activeQuestDetail =
+    PN1_QUESTS.find((q) => q.id === selectedQuestId) ?? PN1_QUESTS[0];
+
   return (
-    <div className="app-shell">
-      {/* TOP NINJA HUD */}
-      <header className="top-hud-bar">
-        <div className="hud-player-cluster">
-          <div
-            className="hud-avatar-ring"
-            onClick={() => setActiveTab('character')}
-            title="点击查看角色纸娃娃与BMV面板"
-          >
-            <ChibiAvatar outfitId={outfitDef.id} size={52} showAura={false} />
-          </div>
-          <div className="hud-title-block">
-            <h1>
-              {state.playerName} · {outfitDef.name} +
-              {equippedOutfitItem?.plusLevel ?? 0}
-            </h1>
-            <div className="hud-sub-row">
-              <span>
-                {state.village} · <strong>Lv.{state.level}</strong>
-              </span>
-              <span className="power-tag">综合战力 {stats.combatPower}</span>
-              <span>虚夜宫 {state.lasNochesFloor}/170层</span>
+    <div className="pn1-client-root">
+      <div className="pn1-flash-stage">
+        {/* ================= PANORAMIC ANGEL CITY MAIN SCENE ================= */}
+        <TownStreetScene
+          playerName={state.playerName}
+          village={state.village}
+          level={state.level}
+          arenaShortStamp={rankMeta.shortStamp}
+          outfitId={outfitDef.id}
+          outfitName={outfitDef.name}
+          outfitPlus={equippedOutfitItem?.plusLevel ?? 0}
+          petId={petDef?.id}
+          petPlus={equippedPetItem?.plusLevel ?? 0}
+          hasClaimableQuest={hasClaimableQuest}
+          onOpenWindow={(w) => openOrSwitchWindow(w)}
+          onEatRamenAndShop={(act) => {
+            if (act === 'ramen') {
+              setState((prev) => ({
+                ...prev,
+                staminaPts: Math.max(prev.staminaPts, prev.maxStaminaPts),
+              }));
+              pushLog('[一乐拉面] 纲手请客享用特大碗豚骨拉面，行动力恢复至 100！');
+            } else {
+              openOrSwitchWindow('shop');
+            }
+          }}
+        />
+
+        {/* ================= ZONES 1 & 2: FULL-WIDTH TOP METALLIC BAR (01_操作界面说明_jpg.jpg) ================= */}
+        <header className="pn1-topbar-strip">
+          {/* Zone 1: Currencies + Gift/VIP micro buttons */}
+          <div className="pn1-topbar-left">
+            <div className="pn1-top-curr-box" title="石子：强化、合成与商店主货币">
+              <CurrencyIcon kind="stones" size={15} />
+              <span className="pn1-curr-num">{state.stones.toLocaleString()}</span>
             </div>
-          </div>
-        </div>
-
-        <div className="hud-currencies">
-          <div className="currency-pill" title="主货币：强化、合成、杂货铺购买">
-            🪙 石子 <strong>{state.stones.toLocaleString()}</strong>
-          </div>
-          <div className="currency-pill" title="竞技场、家园与亲热天堂产出">
-            🎟️ 礼券 <strong>{state.coupons.toLocaleString()}</strong>
-          </div>
-          <div className="currency-pill" title="世界BOSS、竞技场与虚夜宫领主掉落">
-            💰 金子 <strong>{state.gold.toLocaleString()}</strong>
-          </div>
-          <div className="currency-pill" title="挑战副本消耗，可在天使城一乐拉面馆免费补满">
-            🍙 体力 <strong>{state.staminaPts}</strong>/{state.maxStaminaPts}
-          </div>
-        </div>
-
-        <div className="hud-right-tools">
-          <button
-            id="btn-open-save-modal"
-            type="button"
-            className="action-btn"
-            onClick={() => setModalOpen('save')}
-          >
-            💾 存档#{state.slotIndex}
-          </button>
-          <button
-            id="btn-open-gm-modal"
-            type="button"
-            className="action-btn primary"
-            onClick={() => setModalOpen('gm')}
-          >
-            🛠️ 修改器 {state.gm.enabled ? 'ON' : ''}
-          </button>
-        </div>
-      </header>
-
-      {/* MAIN NAVIGATION SCROLL DOCK */}
-      <nav className="nav-dock" aria-label="主导航">
-        {(
-          [
-            ['town', '🏯 天使城主城'],
-            ['character', '🥷 角色·背包·铁匠铺'],
-            ['skills', '📜 十大系50忍术'],
-            ['synthesis', '⚗️ 三合一合成屋'],
-            ['pn2', '👁️ 血继·斩魄·家园'],
-            ['adventure', '🌙 野外·虚夜宫·英灵殿·竞技场'],
-          ] as [MainTab, string][]
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            id={`nav-tab-${key}`}
-            type="button"
-            className={`nav-tab-btn ${activeTab === key && !battleCtx ? 'active' : ''}`}
-            onClick={() => {
-              setBattleCtx(null);
-              setActiveTab(key);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      {/* STATUS TOAST */}
-      {toast && (
-        <div className="toast-banner" role="status">
-          <span>🔔 {toast}</span>
-          <button
-            type="button"
-            className="tiny-link-btn"
-            style={{ color: '#ffd573' }}
-            onClick={() => setToast('')}
-          >
-            收起
-          </button>
-        </div>
-      )}
-
-      {/* LIVE 2D CANVAS BATTLE VIEW (when in combat) */}
-      {battleCtx ? (
-        <section className="battle-modal-shell">
-          <BattleStage
-            key={battleCtx.id}
-            title={battleCtx.title}
-            bgType={battleCtx.bgType}
-            leftTeam={battleCtx.leftTeam}
-            rightTeam={battleCtx.rightTeam}
-            initialSpeed={state.battleSpeed}
-            onSpeedChange={(spd) => setState((p) => ({ ...p, battleSpeed: spd }))}
-            onComplete={(winner) => handleBattleComplete(winner)}
-          />
-
-          {battleCtx.result && (
-            <div className="battle-result-strip">
-              <div>
-                <strong>{battleCtx.result.summary}</strong>
-              </div>
-              <div className="ln-btn-row">
-                {battleCtx.kind === 'las_noches' &&
-                  battleCtx.result.winner === 'left' &&
-                  (battleCtx.meta.floor ?? 1) < 170 && (
-                    <button
-                      id="btn-next-lasnoches-floor"
-                      type="button"
-                      className="action-btn primary"
-                      onClick={() => {
-                        const nf = (battleCtx.meta.floor ?? 1) + 1;
-                        const foe = getLasNochesEnemy(nf);
-                        setBattleCtx({
-                          id: `bt_ln_${nf}_${Date.now()}`,
-                          title: `虚夜宫·第 ${nf} 层`,
-                          bgType: 'las_noches',
-                          leftTeam: [buildPlayerFighter(state, stats)],
-                          rightTeam: [buildEnemyFighter(foe)],
-                          kind: 'las_noches',
-                          meta: { floor: nf, enemy: foe },
-                        });
-                      }}
-                    >
-                      ⚡ 继续挑战第 {(battleCtx.meta.floor ?? 1) + 1} 层
-                    </button>
-                  )}
-
-                {battleCtx.kind === 'wild' && battleCtx.meta.enemy && (
-                  <button
-                    type="button"
-                    className="action-btn primary"
-                    onClick={() => {
-                      const foe = battleCtx.meta.enemy!;
-                      launchBattle(
-                        {
-                          id: `bt_wild_${Date.now()}`,
-                          title: `野外历练 · ${foe.name}`,
-                          bgType:
-                            WORLD_ZONES.find((z) => z.id === battleCtx.meta.zoneId)?.bg ??
-                            'forest_arena',
-                          leftTeam: [buildPlayerFighter(state, stats)],
-                          rightTeam: [buildEnemyFighter(foe)],
-                          kind: 'wild',
-                          meta: battleCtx.meta,
-                        },
-                        3
-                      );
-                    }}
-                  >
-                    🔄 再战一次 (-3体力)
-                  </button>
-                )}
-
-                <button
-                  id="btn-exit-battle"
-                  type="button"
-                  className="action-btn"
-                  onClick={() => setBattleCtx(null)}
-                >
-                  返回场景
-                </button>
-              </div>
+            <div className="pn1-top-curr-box" title="金子：砸神秘彩罐与购买义骸">
+              <CurrencyIcon kind="gold" size={15} />
+              <span className="pn1-curr-num gold">{state.gold.toLocaleString()}</span>
             </div>
-          )}
-        </section>
-      ) : (
-        <main>
-          {/* 1. ANGEL CITY PAINTED VISUAL HUB */}
-          {activeTab === 'town' && (
-            <section
-              className="town-panorama"
-              style={{ backgroundImage: `url(${angelCityBg})` }}
+            <div className="pn1-top-curr-box" title="礼券：神秘商店与附魔">
+              <CurrencyIcon kind="coupons" size={15} />
+              <span className="pn1-curr-num">{state.coupons.toLocaleString()}</span>
+            </div>
+            <div className="pn1-top-curr-box" title="竞技场奖牌：砸小学生/初中生/高中生彩罐">
+              <CurrencyIcon kind="medals" size={15} />
+              <span className="pn1-curr-num">{state.medals.toLocaleString()}</span>
+            </div>
+
+            <button
+              type="button"
+              className="pn1-top-orange-btn"
+              onClick={() => {
+                sfx.playSuccessFanfare();
+                setState((p) => ({
+                  ...p,
+                  stones: p.stones + 1500,
+                  medals: p.medals + 20,
+                  staminaPts: Math.max(p.staminaPts, p.maxStaminaPts),
+                }));
+                pushLog('[新手礼包] 领取单机补给礼包：+1500石子、+20奖牌、行动力补满！');
+              }}
             >
-              <div className="town-vignette" />
-              <div className="town-welcome-placard">
-                <strong>🏯 天使城（木叶中心街区）</strong> · 点击场景建筑直接进入对应功能屋
+              礼包
+            </button>
+            <button
+              type="button"
+              className="pn1-top-orange-btn"
+              onClick={() => openOrSwitchWindow('jars')}
+            >
+              彩罐
+            </button>
+            <button
+              type="button"
+              className="pn1-top-vip-btn"
+              onClick={() => setModalOpen('gm')}
+              title="单机VIP与GM控制台"
+            >
+              VIP
+            </button>
+          </div>
+
+          {/* Zone 2: Operations & System Links */}
+          <div className="pn1-topbar-right">
+            <button
+              type="button"
+              className="pn1-top-util-btn"
+              onClick={() =>
+                setState((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
+              }
+            >
+              音效:{state.soundEnabled ? '开' : '关'}
+            </button>
+            <button
+              type="button"
+              className="pn1-top-util-btn"
+              onClick={() => openOrSwitchWindow('codex')}
+            >
+              72变图鉴
+            </button>
+            <button
+              id="btn-open-save-modal"
+              type="button"
+              className="pn1-top-util-btn"
+              onClick={() => {
+                sfx.playClick();
+                setModalOpen('save');
+              }}
+            >
+              存档#{state.slotIndex}
+            </button>
+            <button
+              type="button"
+              className="pn1-top-util-btn"
+              onClick={() => {
+                sfx.playClick();
+                setModalOpen('assets');
+              }}
+            >
+              帮助
+            </button>
+            <button
+              id="btn-open-gm-modal"
+              type="button"
+              className={`pn1-top-util-btn ${state.gm.enabled ? 'gm-active' : ''}`}
+              onClick={() => {
+                sfx.playClick();
+                setModalOpen('gm');
+              }}
+            >
+              设置/GM
+            </button>
+          </div>
+        </header>
+
+        {/* ================= ZONE 3: TOP-LEFT SLANTED CHARACTER HUD (01_操作界面说明_jpg.jpg #3) ================= */}
+        <div className="pn1-zone3-charhud">
+          <button
+            id="hud-portrait-btn"
+            type="button"
+            className="pn1-z3-portrait-sq"
+            onClick={() => {
+              sfx.playClick();
+              openOrSwitchWindow('character');
+            }}
+            title="点击打开角色属性与背包"
+          >
+            <ChibiAvatar outfitId={outfitDef.id} size={58} mode="portrait" showAura={false} />
+            {petDef && (
+              <span className="pn1-z3-pet-mini" title={`出战灵宠：${petDef.name}`}>
+                <PetAvatar petId={petDef.id} size={24} />
+              </span>
+            )}
+          </button>
+
+          <div className="pn1-z3-bars-wing">
+            <div className="pn1-z3-name-plate">
+              <strong>{state.playerName}</strong>
+              <span className="pn1-z3-rank">{rankMeta.shortStamp}</span>
+            </div>
+
+            <div className="pn1-z3-slant-row">
+              <em className="pn1-z3-lbl">HP</em>
+              <div className="pn1-z3-slant-track">
+                <div className="pn1-z3-slant-fill hp" style={{ width: '100%' }} />
+                <span>{stats.hp}/{stats.hp}</span>
               </div>
+            </div>
 
-              {/* Synthesis Scroll Hut (Left) */}
-              <button
-                id="hotspot-synthesis"
-                type="button"
-                className="town-hotspot"
-                style={{ left: '14%', top: '47%' }}
-                onClick={() => setActiveTab('synthesis')}
-              >
-                <strong>⚗️ 三合一合成屋</strong>
-                <span>外套/神宠/橙金装熔炼</span>
-              </button>
+            <div className="pn1-z3-slant-row">
+              <em className="pn1-z3-lbl">CK</em>
+              <div className="pn1-z3-slant-track">
+                <div className="pn1-z3-slant-fill ck" style={{ width: '100%' }} />
+                <span>{stats.chakra}/{stats.chakra}</span>
+              </div>
+            </div>
 
-              {/* Ichiraku Ramen Stall (Center-Left) */}
+            <div className="pn1-z3-slant-row">
+              <em className="pn1-z3-lbl">VP</em>
+              <div className="pn1-z3-slant-track">
+                <div className="pn1-z3-slant-fill vp" style={{ width: `${vpPct}%` }} />
+                <span>{state.staminaPts}/{state.maxStaminaPts}</span>
+              </div>
               <button
-                id="hotspot-ramen"
+                id="btn-quick-refill-vp"
                 type="button"
-                className="town-hotspot"
-                style={{ left: '36%', top: '57%' }}
+                className="pn1-z3-plus-sq"
+                title="免费补满行动力(VP)"
                 onClick={() => {
+                  sfx.playSuccessFanfare();
                   setState((prev) => ({
                     ...prev,
                     staminaPts: Math.max(prev.staminaPts, prev.maxStaminaPts),
                   }));
-                  setToast('🍜 一乐大叔热情招待了一碗豚骨叉烧拉面！你的行动体力已免费补满至 100！');
+                  pushLog('[快速补充] 行动力已恢复至 100！');
                 }}
               >
-                <strong>🍜 一乐拉面馆</strong>
-                <span>免费吃面补满100体力</span>
+                +
               </button>
+            </div>
 
-              {/* Blacksmith Forge (Center-Right) */}
+            <div className="pn1-z3-lv-under">
+              <span>Lv. {state.level}</span>
+              <small>{state.village} · 战力 {stats.combatPower}</small>
+            </div>
+          </div>
+        </div>
+
+        {/* ================= ZONE 5: TOP-RIGHT MAP INFO BOX (01_操作界面说明_jpg.jpg #5) ================= */}
+        <div className="pn1-zone5-mapbox">
+          <div className="pn1-z5-icons-col">
+            <button
+              type="button"
+              className="pn1-z5-mail-btn"
+              title="查看任务书信"
+              onClick={() => openOrSwitchWindow('quests')}
+            >
+              ✉
+            </button>
+          </div>
+          <div className="pn1-z5-main-col">
+            <div className="pn1-z5-title-plate">天使城 ({state.village})</div>
+            <div className="pn1-z5-btn-pair">
               <button
-                id="hotspot-forge"
+                id="hud-btn-explore"
                 type="button"
-                className="town-hotspot"
-                style={{ left: '59%', top: '55%' }}
+                className="pn1-bronze-btn xs"
                 onClick={() => {
-                  setCharSubTab('forge');
-                  setActiveTab('character');
+                  sfx.playClick();
+                  openOrSwitchWindow('explore');
                 }}
               >
-                <strong>⚒️ 铁匠锻造铺</strong>
-                <span>强化 · 锁词条洗炼 · 宝石</span>
+                出村
               </button>
-
-              {/* Cliff Monument -> Pockie Ninja 2 Shrine */}
               <button
-                id="hotspot-pn2"
+                id="hud-btn-worldmap"
                 type="button"
-                className="town-hotspot"
-                style={{ left: '29%', top: '24%' }}
-                onClick={() => setActiveTab('pn2')}
-              >
-                <strong>👁️ 影岩·血继斩魄殿</strong>
-                <span>血继限界 · 卍解 · 家园收菜</span>
-              </button>
-
-              {/* Right Dojo Mansion -> 50 Jutsu Academy */}
-              <button
-                id="hotspot-skills"
-                type="button"
-                className="town-hotspot"
-                style={{ left: '84%', top: '38%' }}
-                onClick={() => setActiveTab('skills')}
-              >
-                <strong>📜 忍术修行馆</strong>
-                <span>十大系50技 · 7大流派预设</span>
-              </button>
-
-              {/* Wooden Bridge Gate -> Las Noches, Valhalla & Arena */}
-              <button
-                id="hotspot-adventure"
-                type="button"
-                className="town-hotspot"
-                style={{ left: '83%', top: '72%' }}
+                className="pn1-bronze-btn xs"
                 onClick={() => {
-                  setAdvInitialMode('las_noches');
-                  setActiveTab('adventure');
+                  sfx.playClick();
+                  openOrSwitchWindow('world_map');
                 }}
               >
-                <strong>🌙 出城 · 虚夜宫 & 竞技场</strong>
-                <span>170层爬塔 · 英灵殿 · 野外挂机</span>
+                世界地图
               </button>
+            </div>
+          </div>
+        </div>
 
-              {/* Live Player Avatar Standing in Angel City Square */}
-              <div className="town-player-stand">
-                <ChibiAvatar outfitId={outfitDef.id} size={108} />
-                <span className="town-player-nameplate">
-                  {state.playerName} ({outfitDef.name} +{equippedOutfitItem?.plusLevel ?? 0})
-                </span>
+        {/* ================= ZONE 6: RIGHT-SIDE QUICK NAVIGATION (01_操作界面说明_jpg.jpg #6 快速导航) ================= */}
+        <aside className="pn1-zone6-quicknav">
+          <div
+            className="pn1-sidebox-head"
+            onClick={() => setQuickNavCollapsed((v) => !v)}
+          >
+            <span>快速导航</span>
+            <em className="pn1-collapse-sq">{quickNavCollapsed ? '+' : '-'}</em>
+          </div>
+          {!quickNavCollapsed && (
+            <div className="pn1-z6-btn-stack">
+              {(
+                [
+                  ['explore', '野外探险'],
+                  ['quests', '任务界面'],
+                  ['shop', '城市商店'],
+                  ['arena', '竞技场'],
+                  ['slaves', '奴隶小屋'],
+                  ['las_noches', `虚夜宫(${state.lasNochesFloor}层)`],
+                  ['valhalla', '挑战英灵殿'],
+                  ['pets', '宠物小屋'],
+                ] as [GameWindowId, string][]
+              ).map(([wId, label]) => (
+                <button
+                  key={wId}
+                  id={`qnav-${wId}`}
+                  type="button"
+                  className="pn1-z6-nav-btn"
+                  onClick={() => {
+                    sfx.playClick();
+                    openOrSwitchWindow(wId);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>
+
+        {/* ================= ZONE 7: LOWER-RIGHT TASK TRACKER (01_操作界面说明_jpg.jpg #7 任务导航) ================= */}
+        <aside className="pn1-zone7-tasknav">
+          <div
+            className="pn1-sidebox-head"
+            onClick={() => setQuestNavCollapsed((v) => !v)}
+          >
+            <span>任务导航</span>
+            <em className="pn1-collapse-sq">{questNavCollapsed ? '+' : '-'}</em>
+          </div>
+          {!questNavCollapsed && (
+            <>
+              <div className="pn1-z7-tabs">
+                {(
+                  [
+                    ['active', '已接任务'],
+                    ['daily', '每日活动'],
+                    ['all', '全部列表'],
+                  ] as const
+                ).map(([tid, lb]) => (
+                  <button
+                    key={tid}
+                    type="button"
+                    className={`pn1-z7-tab ${questNavTab === tid ? 'active' : ''}`}
+                    onClick={() => setQuestNavTab(tid)}
+                  >
+                    {lb}
+                  </button>
+                ))}
               </div>
-            </section>
+              <div className="pn1-z7-list">
+                {visibleTrackerQuests.map((q) => {
+                  const prog = q.getProgress(state);
+                  const ready = prog.current >= prog.target;
+                  return (
+                    <div key={q.id} className={`pn1-z7-card ${ready ? 'ready' : ''}`}>
+                      <div className="pn1-z7-card-main">
+                        <div className="pn1-z7-card-title">
+                          <span className="pn1-orange-bang">!</span>
+                          <strong>{q.title}</strong>
+                          <small>
+                            ({Math.min(prog.current, prog.target)}/{prog.target})
+                          </small>
+                        </div>
+                        <p>{q.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className={`pn1-bronze-btn xs ${ready ? 'glow' : ''}`}
+                        onClick={() => handleQuestClick(q)}
+                      >
+                        {ready ? '领奖' : '前往'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </aside>
+
+        {/* ================= ZONE 4: BOTTOM-LEFT CHAT & LOG PANEL (01_操作界面说明_jpg.jpg #4) ================= */}
+        <section className={`pn1-zone4-chat ${chatCollapsed ? 'collapsed' : ''}`}>
+          <div className="pn1-z4-tabs">
+            {(
+              [
+                ['all', '全部'],
+                ['sys', '系统'],
+                ['battle', '战斗'],
+                ['synth', '合成'],
+              ] as const
+            ).map(([cid, lb]) => (
+              <button
+                key={cid}
+                type="button"
+                className={`pn1-z4-tab ${chatChannel === cid ? 'active' : ''}`}
+                onClick={() => {
+                  setChatChannel(cid);
+                  setChatCollapsed(false);
+                }}
+              >
+                {lb}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="pn1-z4-collapse"
+              onClick={() => setChatCollapsed((v) => !v)}
+            >
+              {chatCollapsed ? '+' : '-'}
+            </button>
+          </div>
+
+          {!chatCollapsed && (
+            <div className="pn1-z4-messages">
+              {filteredLogs.slice(-4).map((msg, idx) => (
+                <div key={idx} className="pn1-z4-line">
+                  {msg}
+                </div>
+              ))}
+            </div>
           )}
 
-          {/* 2. CHARACTER PAPERDOLL, BAG, FORGE, SHOP & CODEX */}
-          {activeTab === 'character' && (
-            <CharacterAndForgePanel
-              state={state}
-              stats={stats}
-              initialSubTab={charSubTab}
-              onEquipItem={handleEquipItem}
-              onUnequipSlot={handleUnequipSlot}
-              onUnequipPet={() => {
-                setState((prev) => ({ ...prev, equippedPetUid: null }));
-                setToast('🐾 出战灵宠已回窝休息，现在可自由投入合成炉！');
-              }}
-              onUseConsumable={handleUseConsumable}
-              onSellItem={handleSellItem}
-              onEnhanceEquip={handleEnhanceEquip}
-              onToggleAffixLock={handleToggleAffixLock}
-              onRecastEquip={handleRecastEquip}
-              onDrillSocket={handleDrillSocket}
-              onInlayGem={handleInlayGem}
-              onRemoveGem={handleRemoveGem}
-              onBuyShopItem={handleBuyShopItem}
+          <form className="pn1-z4-input-row" onSubmit={handleSendChat}>
+            <span className="pn1-z4-chan-tag">当前</span>
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="输入忍者喊话..."
             />
-          )}
+            <button type="submit" className="pn1-bronze-btn xs">
+              发送
+            </button>
+          </form>
+        </section>
 
-          {/* 3. 10-SCHOOL 50-SKILL JUTSU DECK */}
-          {activeTab === 'skills' && (
-            <SkillsPanel
-              state={state}
-              onToggleSkill={(skillId) => {
-                setState((prev) => {
-                  if (prev.equippedSkills.includes(skillId)) {
-                    return {
-                      ...prev,
-                      equippedSkills: prev.equippedSkills.filter((id) => id !== skillId),
-                    };
-                  }
-                  if (prev.equippedSkills.length >= 6) {
-                    setToast('⚠️ 技能槽最多装配 6 个忍术，请先点击上方已装配的技能卸下！');
-                    return prev;
-                  }
-                  return { ...prev, equippedSkills: [...prev.equippedSkills, skillId] };
-                });
-              }}
-              onApplyPreset={(skillIds) => {
-                setState((prev) => ({ ...prev, equippedSkills: [...skillIds].slice(0, 6) }));
-                setToast('⚡ 已一键套用殿堂流派 6 技能配招！');
-              }}
-              onUpgradeMastery={(school: SkillSchool) => {
-                setState((prev) => {
-                  const cur = prev.schoolMasteryLevels[school] ?? 1;
-                  const cost = cur * 550;
-                  if (prev.stones < cost) {
-                    setToast('⚠️ 石子不足，无法升级该系精通！');
-                    return prev;
-                  }
-                  setToast(`🎓 精通升级成功（Lv.${cur + 1}），对应系触发率与伤害永久提高！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    schoolMasteryLevels: { ...prev.schoolMasteryLevels, [school]: cur + 1 },
-                  };
-                });
-              }}
-            />
-          )}
+        {/* ================= ZONES 8 & 9: BOTTOM EXP BAR + ALERT ICONS + 8 FUNCTION BUTTONS ================= */}
+        <div className="pn1-bottom-hud-bar">
+          {/* Zone 8: Alert Badges + EXP Green Bar */}
+          <div className="pn1-zone8-exp-wrap">
+            <div className="pn1-z8-alerts">
+              <button
+                type="button"
+                className={`pn1-z8-alert-sq ${hasClaimableQuest ? 'pulse' : ''}`}
+                title="可领奖/进行中任务"
+                onClick={() => openOrSwitchWindow('quests')}
+              >
+                !
+              </button>
+              <button
+                type="button"
+                className="pn1-z8-alert-sq"
+                title="忍术技能配置"
+                onClick={() => openOrSwitchWindow('skills')}
+              >
+                技
+              </button>
+              <button
+                type="button"
+                className="pn1-z8-alert-sq"
+                title="抽奖砸罐子"
+                onClick={() => openOrSwitchWindow('jars')}
+              >
+                罐
+              </button>
+            </div>
+            <div className="pn1-z8-exp-bar" title={`等级经验：${state.exp} / ${expNeeded}`}>
+              <span className="pn1-z8-exp-lbl">EXP</span>
+              <div className="pn1-z8-exp-track">
+                <div className="pn1-z8-exp-fill" style={{ width: `${expPct}%` }} />
+                <em>
+                  {state.exp} / {expNeeded} ({expPct}%)
+                </em>
+              </div>
+            </div>
+          </div>
 
-          {/* 4. 3-IN-1 SYNTHESIS HUT */}
-          {activeTab === 'synthesis' && (
-            <SynthesisHut state={state} onExecuteSynthesis={handleExecuteSynthesis} />
-          )}
+          {/* Zone 9: 8 Classic Golden-Tan Beveled Function Buttons (01_操作界面说明_jpg.jpg #9) */}
+          <nav className="pn1-zone9-buttons" aria-label="底部功能区">
+            {(
+              [
+                ['bag', '背包'],
+                ['character', '角色'],
+                ['skills', '技能'],
+                ['quests', '任务'],
+                ['pets', '宠物'],
+                ['synthesis', '合成'],
+                ['forge', '铸造'],
+                ['shop', '商城'],
+              ] as [GameWindowId, string][]
+            ).map(([winId, label]) => (
+              <button
+                key={winId}
+                id={`dock-btn-${winId}`}
+                type="button"
+                className={`pn1-z9-btn ${openWindow === winId ? 'active' : ''}`}
+                onClick={() => {
+                  sfx.playClick();
+                  openOrSwitchWindow(openWindow === winId ? null : winId);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        </div>
 
-          {/* 5. POCKIE NINJA 2: BLOODLINE, ZANPAKUTO & HOMESTEAD */}
-          {activeTab === 'pn2' && (
-            <PN2SystemsPanel
-              state={state}
-              onAwakenOrSelectBloodline={(blId) => {
-                setState((prev) => {
-                  if (prev.unlockedBloodlines.includes(blId)) {
-                    setToast('👁️ 已切换运转血继限界！');
-                    return { ...prev, activeBloodlineId: blId };
-                  }
-                  const bl = BLOODLINES.find((b) => b.id === blId);
-                  const cost =
-                    bl?.rarity === 'gold' ? 9800 : bl?.rarity === 'orange' ? 4500 : 1600;
-                  if (prev.stones < cost) {
-                    setToast(`⚠️ 石子不足（觉醒需要 ${cost} 石子）！`);
-                    return prev;
-                  }
-                  setToast(`👁️ 成功觉醒血继限界【${bl?.name}】！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    activeBloodlineId: blId,
-                    unlockedBloodlines: [...prev.unlockedBloodlines, blId],
-                    bloodlineLevels: { ...prev.bloodlineLevels, [blId]: 1 },
-                  };
-                });
-              }}
-              onUpgradeBloodline={(blId) => {
-                setState((prev) => {
-                  const lv = prev.bloodlineLevels[blId] ?? 1;
-                  const cost = lv * 1400;
-                  if (prev.stones < cost) {
-                    setToast('⚠️ 石子不足！');
-                    return prev;
-                  }
-                  setToast(`👁️ 血继限界进阶至 Lv.${lv + 1}！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    bloodlineLevels: { ...prev.bloodlineLevels, [blId]: lv + 1 },
-                  };
-                });
-              }}
-              onDrawBloodsoul={() => {
-                setState((prev) => {
-                  if (prev.equippedBloodsouls.length >= 8) {
-                    setToast('⚠️ 八门血魂槽已满，可先分解低数值血魂珠再猎魂！');
-                    return prev;
-                  }
-                  if (prev.stones < 1200) {
-                    setToast('⚠️ 猎魂需要 1200 石子！');
-                    return prev;
-                  }
-                  const pool: StatKey[] = ['str', 'agi', 'sta', 'crit', 'dodge', 'hit', 'maxAtk'];
-                  const st = pool[Math.floor(Math.random() * pool.length)];
-                  const roll = Math.random();
-                  const rarity = roll > 0.85 ? 'gold' : roll > 0.45 ? 'orange' : 'blue';
-                  const mult = rarity === 'gold' ? 2.2 : rarity === 'orange' ? 1.5 : 1.0;
-                  const orb: BloodsoulItem = {
-                    uid: `bs_${Date.now()}`,
-                    name: `${rarity === 'gold' ? '神威' : rarity === 'orange' ? '真红' : '凝翠'}·${STAT_LABELS[st]}魂`,
-                    stat: st,
-                    level: 1,
-                    value: rollAffixValue(st, Math.max(15, prev.level), mult),
-                    rarity,
-                  };
-                  setToast(`🔮 凝聚出【${orb.name}】(${STAT_LABELS[st]} +${orb.value})！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 1200,
-                    equippedBloodsouls: [...prev.equippedBloodsouls, orb],
-                  };
-                });
-              }}
-              onRemoveBloodsoul={(uid) => {
-                setState((prev) => ({
-                  ...prev,
-                  stones: prev.stones + 350,
-                  equippedBloodsouls: prev.equippedBloodsouls.filter((b) => b.uid !== uid),
-                }));
-              }}
-              onSelectZanpakuto={(zanId) => {
-                setState((prev) => {
-                  if (prev.zanpakuto.unlockedIds.includes(zanId)) {
-                    return { ...prev, zanpakuto: { ...prev.zanpakuto, activeId: zanId } };
-                  }
-                  if (prev.stones < 3200) {
-                    setToast('⚠️ 解放新斩魄刀需要 3200 石子！');
-                    return prev;
-                  }
-                  const z = ZANPAKUTOS.find((x) => x.id === zanId);
-                  setToast(`🗡️ 始解解放！【${z?.name}】已认主！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 3200,
-                    zanpakuto: {
-                      ...prev.zanpakuto,
-                      activeId: zanId,
-                      unlockedIds: [...prev.zanpakuto.unlockedIds, zanId],
-                    },
-                  };
-                });
-              }}
-              onUpgradeZanSpirit={() => {
-                setState((prev) => {
-                  const cost = prev.zanpakuto.spiritLevel * 1500;
-                  if (prev.stones < cost) {
-                    setToast('⚠️ 石子不足！');
-                    return prev;
-                  }
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    zanpakuto: {
-                      ...prev.zanpakuto,
-                      spiritLevel: prev.zanpakuto.spiritLevel + 1,
-                    },
-                  };
-                });
-              }}
-              onToggleZanAffixLock={(affixId) => {
-                setState((prev) => ({
-                  ...prev,
-                  zanpakuto: {
-                    ...prev.zanpakuto,
-                    refineStats: prev.zanpakuto.refineStats.map((a) =>
-                      a.id === affixId ? { ...a, locked: !a.locked } : a
-                    ),
-                  },
-                }));
-              }}
-              onRefineZanpakuto={() => {
-                setState((prev) => {
-                  const lockedCount = prev.zanpakuto.refineStats.filter((a) => a.locked).length;
-                  const cost = 800 + lockedCount * 400;
-                  if (prev.stones < cost) {
-                    setToast(`⚠️ 石子不足（需 ${cost} 石子）！`);
-                    return prev;
-                  }
-                  const pool: StatKey[] = ['str', 'agi', 'sta', 'maxAtk', 'crit', 'dodge', 'hit', 'pierce'];
-                  const nextStats = prev.zanpakuto.refineStats.map((af) => {
-                    if (af.locked) return af;
-                    const st = pool[Math.floor(Math.random() * pool.length)];
-                    return { ...af, stat: st, value: rollAffixValue(st, Math.max(20, prev.level), 1.6) };
-                  });
-                  setToast('🗡️ 斩魄刀灵压重铸完成！');
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    zanpakuto: { ...prev.zanpakuto, refineStats: nextStats },
-                  };
-                });
-              }}
-              onUpgradeBankai={() => {
-                setState((prev) => {
-                  const lv = prev.zanpakuto.bankaiLevel;
-                  const cost = lv * 2200;
-                  if (lv >= 8 || prev.stones < cost) {
-                    setToast('⚠️ 石子不足或已达满级！');
-                    return prev;
-                  }
-                  setToast(`💎 卍解突破至 Lv.${lv + 1}，新灵压水晶槽已开启！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - cost,
-                    zanpakuto: { ...prev.zanpakuto, bankaiLevel: lv + 1 },
-                  };
-                });
-              }}
-              onInlayBankaiCrystal={(slot) => {
-                setState((prev) => {
-                  if (prev.stones < 900) {
-                    setToast('⚠️ 注入卍解水晶需 900 石子！');
-                    return prev;
-                  }
-                  const pool: StatKey[] = ['maxAtk', 'str', 'agi', 'sta', 'crit', 'dodge'];
-                  const st = pool[Math.floor(Math.random() * pool.length)];
-                  const val = rollAffixValue(st, Math.max(25, prev.level), 1.8);
-                  const others = prev.zanpakuto.crystals.filter((c) => c.slot !== slot);
-                  setToast(`💎 卍解水晶槽 #${slot} 注入【${STAT_LABELS[st]} +${val}】（享外套BMV乘算）！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 900,
-                    zanpakuto: {
-                      ...prev.zanpakuto,
-                      crystals: [...others, { slot, stat: st, value: val }],
-                    },
-                  };
-                });
-              }}
-              onRecruitHomesteadWorker={() => {
-                setState((prev) => {
-                  if (prev.homestead.workers.length >= 5 || prev.stones < 1500) {
-                    setToast('⚠️ 石子不足或修行屋人数已满！');
-                    return prev;
-                  }
-                  const roster = [
-                    { name: '打工忍者·洛克李', outfitId: 'rock_lee', task: 'mine_stones' as const },
-                    { name: '砂隐傀儡学徒', outfitId: 'sasori', task: 'brew_chakra' as const },
-                    { name: '尸魂界十一番队士', outfitId: 'ichigo_shikai', task: 'mine_stones' as const },
-                    { name: '木叶图书管理员', outfitId: 'shikamaru', task: 'scribble_scrolls' as const },
-                  ];
-                  const pick = roster[prev.homestead.workers.length % roster.length];
-                  setToast(`🏡 已招募【${pick.name}】进入家园修行屋提升离线产出！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones - 1500,
-                    homestead: {
-                      ...prev.homestead,
-                      workers: [
-                        ...prev.homestead.workers,
-                        {
-                          id: `wk_${Date.now()}`,
-                          name: pick.name,
-                          outfitId: pick.outfitId,
-                          power: 500,
-                          task: pick.task,
-                          assignedAt: Date.now(),
-                        },
-                      ],
-                    },
-                  };
-                });
-              }}
-              onHarvestHomestead={() => {
-                setState((prev) => {
-                  const mins = Math.max(
-                    0,
-                    Math.floor((Date.now() - prev.homestead.lastHarvestAt) / 60000)
-                  );
-                  const stonesGain = Math.min(
-                    28000,
-                    (mins + 1) * (160 + prev.homestead.workers.length * 180)
-                  );
-                  const couponsGain = Math.min(
-                    450,
-                    (mins + 1) * (4 + prev.homestead.workers.length * 2)
-                  );
-                  setToast(`🌾 家园丰收：获得 +${stonesGain} 石子、+${couponsGain} 礼券！`);
-                  return {
-                    ...prev,
-                    stones: prev.stones + stonesGain,
-                    coupons: prev.coupons + couponsGain,
-                    homestead: { ...prev.homestead, lastHarvestAt: Date.now() },
-                  };
-                });
-              }}
-            />
-          )}
+        {/* ================= NON-MODAL DRAGGABLE 2011 PN1 DESKTOP WINDOWS ================= */}
+        {openWindow && !battleCtx && (
+          <div
+            className="pn1-desktop-float-layer"
+            style={{
+              transform: `translate(${winOffset.x}px, ${winOffset.y}px)`,
+            }}
+            onMouseDown={handleDesktopMouseDown}
+          >
+            {isBagSuiteWindow && (
+              <CharacterAndForgePanel
+                mode={openWindow as BagSuiteMode}
+                state={state}
+                stats={stats}
+                onClose={() => setOpenWindow(null)}
+                onSwitchMode={(next) => setOpenWindow(next)}
+                onEquipItem={handleEquipItem}
+                onUnequipSlot={handleUnequipSlot}
+                onUnequipPet={handleUnequipPet}
+                onUseConsumable={handleUseConsumable}
+                onSellItem={handleSellItem}
+                onBulkSellLowGear={handleBulkSellLowGear}
+                onAppraiseItem={handleAppraiseItem}
+                onAppraiseAll={handleAppraiseAll}
+                onStoreInWardrobe={handleStoreInWardrobe}
+                onRetrieveFromWardrobe={handleRetrieveFromWardrobe}
+                onOpenQuickSynthesis={() => setOpenWindow('synthesis')}
+                onEnhanceEquip={handleEnhanceEquip}
+                onToggleAffixLock={handleToggleAffixLock}
+                onRecastEquip={handleRecastEquip}
+                onEnchantEquip={handleEnchantEquip}
+                onDrillSocket={handleDrillSocket}
+                onInlayGem={handleInlayGem}
+                onRemoveGem={handleRemoveGem}
+                onFeedPetMeal={handleFeedPetMeal}
+                onBuyShopItem={handleBuyShopItem}
+              />
+            )}
 
-          {/* 6. WORLD AFK, LAS NOCHES 170, VALHALLA 3-TEAM, ARENA & WORLD BOSSES */}
-          {activeTab === 'adventure' && (
-            <AdventureAndDungeons
-              state={state}
-              initialMode={advInitialMode}
-              onSelectZone={(zoneId) => setState((p) => ({ ...p, currentZoneId: zoneId }))}
-              onToggleAfk={() => {
-                if (!state.afkStartedAt) {
-                  setState((p) => ({ ...p, afkStartedAt: Date.now() }));
-                  setToast('⏳ 已开启野外自动挂机历练！支持后台与离线跨天结算。');
-                } else {
-                  const res = settleAfkRewards(state, state.afkStartedAt);
-                  setState(res.updatedState);
-                  setToast(
-                    `🎉 挂机历练结算（${res.seconds}秒）：经验 +${res.expGained}、石子 +${res.stonesGained}、装备 +${res.itemsCount}件！`
-                  );
+            {openWindow === 'skills' && (
+              <SkillsPanel
+                state={state}
+                onClose={() => setOpenWindow(null)}
+                onToggleSkill={handleToggleSkill}
+                onUnequipAllSkills={handleUnequipAllSkills}
+                onApplyPreset={handleApplyPreset}
+                onUpgradeMastery={handleUpgradeMastery}
+              />
+            )}
+
+            {openWindow === 'synthesis' && (
+              <SynthesisHut
+                state={state}
+                onClose={() => setOpenWindow(null)}
+                onExecuteSynthesis={handleExecuteSynthesis}
+              />
+            )}
+
+            {isAdventureWindow && (
+              <AdventureAndDungeons
+                state={state}
+                mode={openWindow as AdventureMode}
+                onSwitchMode={(next) => setOpenWindow(next)}
+                onOpenExternalWindow={(w) => setOpenWindow(w)}
+                onClose={() => setOpenWindow(null)}
+                onSelectZone={(zId) =>
+                  setState((p) => ({ ...p, currentZoneId: zId }))
                 }
-              }}
-              onStartWildBattle={(enemy, zoneId) => {
-                const z = WORLD_ZONES.find((x) => x.id === zoneId);
-                launchBattle(
-                  {
-                    id: `bt_wild_${Date.now()}`,
-                    title: `${z?.name ?? '野外'} · ${enemy.name}`,
-                    bgType: z?.bg ?? 'forest_arena',
-                    leftTeam: [buildPlayerFighter(state, stats)],
-                    rightTeam: [buildEnemyFighter(enemy)],
-                    kind: 'wild',
-                    meta: { enemy, zoneId },
-                  },
-                  3
-                );
-              }}
-              onStartLasNoches={(floor) => {
-                const foe = getLasNochesEnemy(floor);
-                launchBattle({
-                  id: `bt_ln_${floor}_${Date.now()}`,
-                  title: `恶魔城·虚夜宫 第 ${floor} 层`,
-                  bgType: 'las_noches',
-                  leftTeam: [buildPlayerFighter(state, stats)],
-                  rightTeam: [buildEnemyFighter(foe)],
-                  kind: 'las_noches',
-                  meta: { floor, enemy: foe },
-                });
-              }}
-              onSweepLasNoches={() => {
-                if (state.lasNochesFloor <= 0) return;
-                if (state.staminaPts < 10) {
-                  setToast('⚠️ 扫荡需 10 点体力！可回天使城一乐拉面馆免费补满。');
-                  return;
-                }
-                const fl = state.lasNochesFloor;
-                const expG = fl * 55;
-                const stG = fl * 85;
-                const cpG = Math.max(15, Math.floor(fl * 1.2));
-                const eq = generateEquipment(
-                  state.level,
-                  fl >= 80 ? 'gold_4s' : fl >= 25 ? 'orange_3s' : 'blue_2s'
-                );
-                const lvRes = addExpAndLevelUp(state, expG);
-                setState((prev) => ({
-                  ...prev,
-                  staminaPts: prev.staminaPts - 10,
-                  level: lvRes.nextLevel,
-                  exp: lvRes.nextExp,
-                  stones: prev.stones + stG,
-                  coupons: prev.coupons + cpG,
-                  inventory: [eq, ...prev.inventory],
-                }));
-                setToast(
-                  `⚡ 虚夜宫 ${fl} 层扫荡完成：经验 +${expG}、石子 +${stG}、礼券 +${cpG}，获得【${eq.name}】！`
-                );
-              }}
-              onStartValhalla={(stage, companionEnemies, hardMode) => {
-                const allyFighters = [
-                  buildPlayerFighter(state, stats),
-                  ...companionEnemies.map((ce) => buildEnemyFighter(ce, 'left')),
-                ];
-                const flattenedFoes = stage.waves.flat().map((e) => {
-                  const f = buildEnemyFighter(e, 'right');
-                  if (hardMode) {
-                    f.maxHp = Math.round(f.maxHp * 1.35);
-                    f.hp = f.maxHp;
-                    f.minAtk = Math.round(f.minAtk * 1.3);
-                    f.maxAtk = Math.round(f.maxAtk * 1.3);
+                onToggleAfk={() => {
+                  if (state.afkStartedAt) {
+                    const res = settleAfkRewards(state, state.afkStartedAt);
+                    setState(res.updatedState);
+                    pushLog(
+                      `[连续攻击结算] 修行 ${res.seconds} 秒：+${res.expGained}经验、+${res.stonesGained}石子、+${res.itemsCount}件装备！`
+                    );
+                  } else {
+                    setState((p) => ({ ...p, afkStartedAt: Date.now() }));
+                    pushLog('[连续攻击] 已开启野外自动连续攻击修炼！');
                   }
-                  return f;
-                });
-                launchBattle(
-                  {
-                    id: `bt_vh_${stage.id}_${Date.now()}`,
-                    title: `英灵殿${hardMode ? '(困难)' : ''} · ${stage.name}`,
-                    bgType: 'las_noches',
-                    leftTeam: allyFighters,
-                    rightTeam: flattenedFoes,
-                    kind: 'valhalla',
-                    meta: { valhallaStage: stage, hardMode },
-                  },
-                  8
-                );
-              }}
-              onStartArena={(rank, enemy, coupons, gold) => {
-                launchBattle({
-                  id: `bt_arena_${rank}_${Date.now()}`,
-                  title: `忍界竞技场 #${rank} · ${enemy.name}`,
-                  bgType: 'forest_arena',
-                  leftTeam: [buildPlayerFighter(state, stats)],
-                  rightTeam: [buildEnemyFighter(enemy)],
-                  kind: 'arena',
-                  meta: { arenaRank: rank, enemy, coupons, gold },
-                });
-              }}
-              onStartWorldBoss={(bossId, enemy, goldReward) => {
-                launchBattle({
-                  id: `bt_wb_${bossId}_${Date.now()}`,
-                  title: `讨伐战 · ${enemy.name}`,
-                  bgType: 'las_noches',
-                  leftTeam: [buildPlayerFighter(state, stats)],
-                  rightTeam: [buildEnemyFighter(enemy)],
-                  kind: 'boss',
-                  meta: { bossId, enemy, gold: goldReward },
-                });
-              }}
-            />
-          )}
-        </main>
-      )}
+                }}
+                onStartWildBattle={handleStartWildBattle}
+                onRollExploreCards={handleRollExploreCards}
+                onClaimExploreCard={handleClaimExploreCard}
+                onPeekExploreCard={handlePeekExploreCard}
+                onStartLasNoches={handleStartLasNoches}
+                onSweepLasNoches={handleSweepLasNoches}
+                onBuyFauxBody={handleBuyFauxBody}
+                onStartValhalla={handleStartValhalla}
+                onStartArena={handleStartArena}
+                onResetArenaBoard={() => {
+                  setState((p) => ({ ...p, arenaDefeatedIds: [] }));
+                  pushLog('[竞技场] 已刷新全部三排竞技场对手！');
+                }}
+                onSmashJar={handleSmashJar}
+                onCaptureRivalServant={handleCaptureRivalServant}
+                onInteractServant={handleInteractServant}
+              />
+            )}
 
-      {/* SAVE MANAGER & GM MODIFIER MODAL */}
+            {/* 1:1 Replica of 2011 任务界面 (d06_img26.jpg) */}
+            {openWindow === 'quests' && (
+              <div className="pn1-win-frame pn1-quest-1to1-win">
+                <div className="pn1-win-titlebar">
+                  <div className="pn1-win-gold-tab">任务界面</div>
+                  <button
+                    type="button"
+                    className="pn1-win-close-x"
+                    onClick={() => setOpenWindow(null)}
+                  >
+                    X
+                  </button>
+                </div>
+
+                <div className="pn1-quest-2col-body">
+                  <div className="pn1-win-cream-body pn1-quest-tree">
+                    <div className="pn1-qtree-cat">[-] 主线任务</div>
+                    {PN1_QUESTS.filter((q) => q.category === 'main').map((q) => {
+                      const claimed = state.claimedQuestIds.includes(q.id);
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          className={`pn1-qtree-item ${selectedQuestId === q.id ? 'active' : ''}`}
+                          onClick={() => setSelectedQuestId(q.id)}
+                        >
+                          {q.title} | {claimed ? '已完成' : '已接受'}
+                        </button>
+                      );
+                    })}
+
+                    <div className="pn1-qtree-cat" style={{ marginTop: 8 }}>
+                      [-] 每日活动
+                    </div>
+                    {PN1_QUESTS.filter((q) => q.category === 'daily').map((q) => {
+                      const claimed = state.claimedQuestIds.includes(q.id);
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          className={`pn1-qtree-item ${selectedQuestId === q.id ? 'active' : ''}`}
+                          onClick={() => setSelectedQuestId(q.id)}
+                        >
+                          {q.title} | {claimed ? '已完成' : '进行中'}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {(() => {
+                    const q = activeQuestDetail;
+                    const prog = q.getProgress(state);
+                    const claimed = state.claimedQuestIds.includes(q.id);
+                    const ready = !claimed && prog.current >= prog.target;
+                    return (
+                      <div className="pn1-win-cream-body pn1-quest-detail-pane">
+                        <div className="pn1-qdetail-header">
+                          📜 {q.title} {claimed ? '（已领奖）' : ready ? '（可领奖！）' : '（未完成）'}
+                        </div>
+                        <p className="pn1-qdetail-desc">{q.desc}</p>
+
+                        <div className="pn1-qdetail-header">
+                          <span className="pn1-orange-bang">!</span> 进行情况
+                        </div>
+                        <div className="pn1-qdetail-prog-row">
+                          <span>
+                            当前进度：({Math.min(prog.current, prog.target)} / {prog.target})
+                          </span>
+                          <button
+                            type="button"
+                            className="pn1-bronze-btn sm"
+                            disabled={claimed}
+                            onClick={() => handleQuestClick(q)}
+                          >
+                            {claimed ? '已完成' : ready ? '立即领奖' : '传送前往'}
+                          </button>
+                        </div>
+
+                        <div className="pn1-qdetail-header">
+                          <span className="pn1-orange-bang">!</span> 任务奖励
+                        </div>
+                        <div className="pn1-qdetail-rewards">
+                          <span className="pn1-olive-val">经验 +{q.rewards.exp}</span>
+                          <span className="pn1-olive-val">石子 +{q.rewards.stones}</span>
+                          {q.rewards.medals && (
+                            <span className="pn1-olive-val">奖牌 +{q.rewards.medals}</span>
+                          )}
+                          {q.rewards.gold && (
+                            <span className="pn1-olive-val">金子 +{q.rewards.gold}</span>
+                          )}
+                          {q.rewards.itemRefId && (
+                            <span className="pn1-olive-val">
+                              {CONSUMABLE_MAP[q.rewards.itemRefId]?.name} ×{q.rewards.itemCount ?? 1}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================= FULL-BLEED BATTLE STAGE OVERLAY (xt_img07.jpg) ================= */}
+        {battleCtx && (
+          <div className="pn1-battle-overlay">
+            <div className="pn1-battle-modal">
+              <BattleStage
+                key={battleCtx.id}
+                title={battleCtx.title}
+                bgType={battleCtx.bgType}
+                leftTeam={battleCtx.leftTeam}
+                rightTeam={battleCtx.rightTeam}
+                initialSpeed={state.battleSpeed}
+                onSpeedChange={(spd) => setState((p) => ({ ...p, battleSpeed: spd }))}
+                onComplete={handleBattleComplete}
+              />
+
+              {battleCtx.result && (
+                <div
+                  className={`pn1-battle-result-bar ${
+                    battleCtx.result.winner === 'left' ? 'win' : 'lose'
+                  }`}
+                >
+                  <div className="pn1-br-left">
+                    <span className="pn1-br-stamp">
+                      {battleCtx.result.winner === 'left' ? '胜' : '败'}
+                    </span>
+                    <div>
+                      <strong>{battleCtx.result.summary}</strong>
+                      {battleCtx.result.lootItems && battleCtx.result.lootItems.length > 0 && (
+                        <div className="pn1-br-loots">
+                          {battleCtx.result.lootItems.map((it) => (
+                            <span key={it.uid} className="pn1-br-loot-chip">
+                              {renderInventoryThumb(it, 28)} {it.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pn1-br-actions">
+                    {battleCtx.kind === 'las_noches' &&
+                      battleCtx.result.winner === 'left' &&
+                      (battleCtx.meta.floor ?? 0) < 170 && (
+                        <button
+                          type="button"
+                          className="pn1-bronze-btn"
+                          onClick={() => handleStartLasNoches((battleCtx.meta.floor ?? 0) + 1)}
+                        >
+                          继续挑战第 {(battleCtx.meta.floor ?? 0) + 1} 层
+                        </button>
+                      )}
+                    {battleCtx.kind === 'wild' && battleCtx.meta.enemy && battleCtx.meta.zoneId && (
+                      <button
+                        type="button"
+                        className="pn1-bronze-btn"
+                        onClick={() =>
+                          handleStartWildBattle(
+                            battleCtx.meta.enemy!,
+                            battleCtx.meta.zoneId!,
+                            1
+                          )
+                        }
+                      >
+                        再次讨伐 (-3VP)
+                      </button>
+                    )}
+                    <button
+                      id="btn-close-battle"
+                      type="button"
+                      className="pn1-red-battle-btn"
+                      onClick={() => setBattleCtx(null)}
+                    >
+                      结束战斗返回
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Save / GM / Custom Sprite Guide Modal */}
       {modalOpen && (
         <SaveAndGMModal
           state={state}
           initialTab={modalOpen}
           onClose={() => setModalOpen(null)}
           onSwitchSlot={(slot) => {
-            saveGameToLocal(state);
             const loaded = loadGameFromLocal(slot);
             setState(loaded);
           }}
-          onResetSlot={(playerName, village) => {
+          onResetSlot={(playerName: string, village: VillageId) => {
             const fresh = createInitialGameState(state.slotIndex, playerName, village);
-            saveGameToLocal(fresh);
             setState(fresh);
           }}
           onImportState={(imported) => {
-            const merged = { ...imported, slotIndex: state.slotIndex };
-            saveGameToLocal(merged);
-            setState(merged);
+            setState({ ...imported, slotIndex: state.slotIndex });
           }}
           onUpdateGM={(gm) => setState((p) => ({ ...p, gm }))}
           onGMGrantCurrency={() =>
@@ -1410,43 +2391,45 @@ export function App() {
               stones: p.stones + 50000,
               coupons: p.coupons + 2000,
               gold: p.gold + 1000,
+              medals: p.medals + 300,
             }))
           }
-          onGMFullStamina={() => setState((p) => ({ ...p, staminaPts: 200 }))}
+          onGMFullStamina={() =>
+            setState((p) => ({ ...p, staminaPts: Math.max(200, p.staminaPts + 200) }))
+          }
           onGMLevelUp={(delta) =>
             setState((p) => ({ ...p, level: Math.min(100, p.level + delta) }))
           }
           onGMGiveOutfit={(outfitId, plus) =>
             setState((p) => {
               const out = createOutfitItem(outfitId, plus);
-              const col = p.collectedOutfitIds.includes(outfitId)
+              const collected = p.collectedOutfitIds.includes(outfitId)
                 ? p.collectedOutfitIds
                 : [...p.collectedOutfitIds, outfitId];
-              return { ...p, collectedOutfitIds: col, inventory: [out, ...p.inventory] };
+              return {
+                ...p,
+                collectedOutfitIds: collected,
+                inventory: [out, ...p.inventory],
+              };
             })
           }
           onGMGivePet={(petId) =>
-            setState((p) => ({ ...p, inventory: [createPetItem(petId, 3), ...p.inventory] }))
+            setState((p) => ({
+              ...p,
+              inventory: [createPetItem(petId, 0), ...p.inventory],
+            }))
           }
           onGMGiveGoldGearSet={() =>
             setState((p) => {
-              const slots: EquipSlot[] = [
-                'weapon',
-                'helm',
-                'armor',
-                'cloak',
-                'bracer',
-                'belt',
-                'boots',
-                'amulet',
-              ];
-              const setItems = slots.map((s) =>
-                generateEquipment(p.level, 'gold_4s', s, '六道神铸套')
+              const gears = ACTIVE_EQUIP_SLOTS.map((s) =>
+                generateEquipment(p.level, 'gold_4s', s)
               );
-              return { ...p, inventory: [...setItems, ...p.inventory] };
+              return { ...p, inventory: [...gears, ...p.inventory] };
             })
           }
-          onGMSetTowerFloor={(floor) => setState((p) => ({ ...p, lasNochesFloor: floor }))}
+          onGMSetTowerFloor={(floor) =>
+            setState((p) => ({ ...p, lasNochesFloor: floor }))
+          }
         />
       )}
     </div>

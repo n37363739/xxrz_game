@@ -1,15 +1,16 @@
 import React, { useRef, useState } from 'react';
 import { PETS } from '../data/itemsAndPets';
-import { OUTFITS } from '../data/outfits';
+import { OUTFITS, VILLAGE_BONUSES } from '../data/outfits';
 import { loadSlotSummary } from '../engine/saveSystem';
-import type { GMConfig, GameState } from '../types/game';
+import { sfx } from '../engine/soundEngine';
+import type { GMConfig, GameState, VillageId } from '../types/game';
 
 interface SaveAndGMModalProps {
   state: GameState;
   initialTab?: 'save' | 'gm' | 'assets';
   onClose: () => void;
   onSwitchSlot: (slot: number) => void;
-  onResetSlot: (playerName: string, village: GameState['village']) => void;
+  onResetSlot: (playerName: string, village: VillageId) => void;
   onImportState: (imported: GameState) => void;
   onUpdateGM: (gm: GMConfig) => void;
   onGMGrantCurrency: () => void;
@@ -39,20 +40,21 @@ export const SaveAndGMModal: React.FC<SaveAndGMModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'save' | 'gm' | 'assets'>(initialTab);
   const [newName, setNewName] = useState(state.playerName);
-  const [newVillage, setNewVillage] = useState<GameState['village']>(state.village);
-  const [selectedOutfitId, setSelectedOutfitId] = useState('bijuu_naruto');
-  const [selectedOutfitPlus, setSelectedOutfitPlus] = useState(12);
+  const [newVillage, setNewVillage] = useState<VillageId>(state.village);
+  const [selectedOutfitId, setSelectedOutfitId] = useState('minato');
+  const [selectedOutfitPlus, setSelectedOutfitPlus] = useState(10);
   const [selectedPetId, setSelectedPetId] = useState('ice_dragon_pet');
   const [targetFloor, setTargetFloor] = useState(Math.max(10, state.lasNochesFloor));
   const [statusMsg, setStatusMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleExportJson = () => {
+    sfx.playClick();
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `xxrz_save_slot${state.slotIndex}_${state.playerName}_Lv${state.level}.json`;
+    a.download = `xxrz_pn1_slot${state.slotIndex}_${state.playerName}_Lv${state.level}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setStatusMsg('✓ 存档已成功导出为本地 JSON 文件！');
@@ -69,343 +71,337 @@ export const SaveAndGMModal: React.FC<SaveAndGMModalProps> = ({
           throw new Error('Invalid format');
         }
         onImportState(parsed);
+        sfx.playSuccessFanfare();
         setStatusMsg('✓ 存档文件导入成功！');
       } catch {
-        setStatusMsg('✗ 存档文件格式不正确，请导入有效的 xxrz_save JSON 文件。');
+        setStatusMsg('✗ 存档文件格式不正确，请导入有效的 xxrz 存档 JSON。');
       }
     };
     reader.readAsText(file);
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>⚙️ 单机存档中心 · GM修改器 · 原版贴图替换</h3>
-          <button type="button" className="close-x-btn" onClick={onClose}>
+    <div className="pn1-modal-backdrop" onClick={onClose}>
+      <div className="pn1-floating-window compact" onClick={(e) => e.stopPropagation()}>
+        <div className="pn1-win-titlebar">
+          <span className="pn1-win-title">系统设置 · 本地多槽位存档 · 单机GM控制台</span>
+          <button type="button" className="pn1-win-close" onClick={onClose}>
             ✕
           </button>
         </div>
 
-        <div className="subtab-bar">
-          <button
-            type="button"
-            className={`subtab-btn ${tab === 'save' ? 'active' : ''}`}
-            onClick={() => setTab('save')}
-          >
-            💾 多槽位本地存档 & 导入导出
-          </button>
-          <button
-            type="button"
-            className={`subtab-btn ${tab === 'gm' ? 'active' : ''}`}
-            onClick={() => setTab('gm')}
-          >
-            🛠️ 单机修改器 / GM调试台
-          </button>
-          <button
-            type="button"
-            className={`subtab-btn ${tab === 'assets' ? 'active' : ''}`}
-            onClick={() => setTab('assets')}
-          >
-            🎨 原版拆包素材替换指南
-          </button>
-        </div>
+        <div className="pn1-win-body">
+          <div className="pn1-window-tabs">
+            <button
+              type="button"
+              className={`pn1-wtab ${tab === 'save' ? 'active' : ''}`}
+              onClick={() => setTab('save')}
+            >
+              本地存档 & 重新创角
+            </button>
+            <button
+              type="button"
+              className={`pn1-wtab ${tab === 'gm' ? 'active' : ''}`}
+              onClick={() => setTab('gm')}
+            >
+              单机GM修改器
+            </button>
+            <button
+              type="button"
+              className={`pn1-wtab ${tab === 'assets' ? 'active' : ''}`}
+              onClick={() => setTab('assets')}
+            >
+              自定义贴图说明
+            </button>
+          </div>
 
-        {statusMsg && <div className="synth-toast ok">{statusMsg}</div>}
+          {statusMsg && <div className="pn1-banner-notice">{statusMsg}</div>}
 
-        {tab === 'save' && (
-          <div className="modal-body-stack">
-            <div className="forge-card-block">
-              <h4>① 切换本地独立存档槽位（自动实时保存至浏览器/桌面端本地）</h4>
-              <div className="slots-three-grid">
-                {[1, 2, 3].map((slot) => {
-                  const summary = loadSlotSummary(slot);
-                  const active = state.slotIndex === slot;
-                  return (
-                    <div key={slot} className={`save-slot-box ${active ? 'active' : ''}`}>
-                      <strong>{summary.label}</strong>
+          {tab === 'save' && (
+            <div className="pn1-modal-stack">
+              <div className="pn1-parchment-box">
+                <h4>① 切换本地独立存档位（实时自动保存）</h4>
+                <div className="pn1-slots-row">
+                  {[1, 2, 3].map((slot) => {
+                    const summary = loadSlotSummary(slot);
+                    const active = state.slotIndex === slot;
+                    return (
+                      <div key={slot} className={`pn1-slot-card ${active ? 'active' : ''}`}>
+                        <strong>{summary.label}</strong>
+                        <button
+                          type="button"
+                          className="pn1-lacquer-btn gold"
+                          disabled={active}
+                          onClick={() => {
+                            sfx.playClick();
+                            onSwitchSlot(slot);
+                            setStatusMsg(`✓ 已切换至存档位 #${slot}`);
+                          }}
+                        >
+                          {active ? '当前档位' : '读取此档'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pn1-parchment-box">
+                <h4>② JSON 存档备份导出 / 导入</h4>
+                <div className="pn1-inline-row">
+                  <button type="button" className="pn1-lacquer-btn gold" onClick={handleExportJson}>
+                    导出当前存档 (.json)
+                  </button>
+                  <button
+                    type="button"
+                    className="pn1-lacquer-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    从本地文件导入存档
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    style={{ display: 'none' }}
+                    onChange={handleFileChange}
+                  />
+                </div>
+              </div>
+
+              <div className="pn1-parchment-box">
+                <h4>③ 选择五大国重新创角开档（还原原版五国特性）</h4>
+                <div className="pn1-inline-row">
+                  <input
+                    type="text"
+                    className="pn1-input"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="输入忍者名号"
+                    maxLength={12}
+                  />
+                  <select
+                    className="pn1-input"
+                    value={newVillage}
+                    onChange={(e) => setNewVillage(e.target.value as VillageId)}
+                  >
+                    {(Object.keys(VILLAGE_BONUSES) as VillageId[]).map((v) => (
+                      <option key={v} value={v}>
+                        {v}（{VILLAGE_BONUSES[v].summary}）
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="pn1-lacquer-btn danger"
+                    onClick={() => {
+                      sfx.playSuccessFanfare();
+                      onResetSlot(newName.trim() || '木叶新星', newVillage);
+                      setStatusMsg(`✓ 已在档位 #${state.slotIndex} 创建【${newVillage}】新角色！`);
+                    }}
+                  >
+                    重新开档
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'gm' && (
+            <div className="pn1-modal-stack">
+              <div className="pn1-parchment-box">
+                <div className="pn1-section-head">
+                  <div>
+                    <h4>单机修改器总开关</h4>
+                    <p className="pn1-muted">关闭时体验原版合成刷罐乐趣；开启后可自由测试全部24套外套与流派。</p>
+                  </div>
+                  <button
+                    id="btn-toggle-gm-master"
+                    type="button"
+                    className={`pn1-lacquer-btn ${state.gm.enabled ? 'gold' : ''}`}
+                    onClick={() => onUpdateGM({ ...state.gm, enabled: !state.gm.enabled })}
+                  >
+                    {state.gm.enabled ? '修改器：已开启' : '点击开启修改器'}
+                  </button>
+                </div>
+
+                {state.gm.enabled && (
+                  <>
+                    <div className="pn1-gm-checks">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={state.gm.alwaysSynthSuccess}
+                          onChange={(e) =>
+                            onUpdateGM({ ...state.gm, alwaysSynthSuccess: e.target.checked })
+                          }
+                        />
+                        三合一合成 100% 成功
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={state.gm.infiniteChakraInBattle}
+                          onChange={(e) =>
+                            onUpdateGM({ ...state.gm, infiniteChakraInBattle: e.target.checked })
+                          }
+                        />
+                        战斗无限查克拉
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={state.gm.tripleDropRate}
+                          onChange={(e) =>
+                            onUpdateGM({ ...state.gm, tripleDropRate: e.target.checked })
+                          }
+                        />
+                        野外3倍橙金爆率
+                      </label>
+                    </div>
+
+                    <div className="pn1-inline-row" style={{ marginTop: 10 }}>
                       <button
                         type="button"
-                        className="action-btn primary"
-                        disabled={active}
+                        className="pn1-lacquer-btn gold"
                         onClick={() => {
-                          onSwitchSlot(slot);
-                          setStatusMsg(`已切换至存档位 #${slot}`);
+                          onGMGrantCurrency();
+                          setStatusMsg('✓ 已发放 +50000石子 / +2000礼券 / +1000金子 / +200奖牌！');
                         }}
                       >
-                        {active ? '当前使用中' : '读取此档位'}
+                        +5万石子/+1000金/+200奖牌
+                      </button>
+                      <button
+                        type="button"
+                        className="pn1-lacquer-btn"
+                        onClick={() => {
+                          onGMFullStamina();
+                          setStatusMsg('✓ 行动力已补满 +200！');
+                        }}
+                      >
+                        补满行动力(+200)
+                      </button>
+                      <button
+                        type="button"
+                        className="pn1-lacquer-btn"
+                        onClick={() => {
+                          onGMLevelUp(5);
+                          setStatusMsg('✓ 等级提升 +5！');
+                        }}
+                      >
+                        角色连升 5 级
+                      </button>
+                      <button
+                        type="button"
+                        className="pn1-lacquer-btn"
+                        onClick={() => {
+                          onGMGiveGoldGearSet();
+                          setStatusMsg('✓ 已发放全套8件当前等级 4S 神铸金装！');
+                        }}
+                      >
+                        发放全套 4S 金装
                       </button>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
 
-            <div className="forge-card-block">
-              <h4>② 导出 / 导入 JSON 存档备份（永久防丢，跨电脑迁移）</h4>
-              <div className="ln-btn-row">
-                <button type="button" className="action-btn primary" onClick={handleExportJson}>
-                  📥 导出当前存档 (.json)
-                </button>
-                <button
-                  type="button"
-                  className="action-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  📤 从本地文件导入存档
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  style={{ display: 'none' }}
-                  onChange={handleFileChange}
-                />
-              </div>
-            </div>
-
-            <div className="forge-card-block">
-              <h4>③ 重置当前档位并重新创角</h4>
-              <div className="inline-form-row">
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="输入忍者名号"
-                  maxLength={12}
-                />
-                <select
-                  value={newVillage}
-                  onChange={(e) => setNewVillage(e.target.value as GameState['village'])}
-                >
-                  {(['火之村', '风之村', '水之村', '雷之村', '土之村'] as const).map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="action-btn danger"
-                  onClick={() => {
-                    onResetSlot(newName.trim() || '木叶新星', newVillage);
-                    setStatusMsg('✓ 已在当前槽位重新创建角色！');
-                  }}
-                >
-                  重新开档
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {tab === 'gm' && (
-          <div className="modal-body-stack">
-            <div className="forge-card-block">
-              <div className="section-head-inline">
-                <div>
-                  <h4>🛠️ 内置单机修改器总开关</h4>
-                  <p className="muted-sub">
-                    关闭时享受原汁原味刷装合宠成长；开启后可随时发放任意神外套、100%合成测试全流派！
-                  </p>
-                </div>
-                <button
-                  id="btn-toggle-gm-master"
-                  type="button"
-                  className={`action-btn ${state.gm.enabled ? 'primary' : ''}`}
-                  onClick={() => onUpdateGM({ ...state.gm, enabled: !state.gm.enabled })}
-                >
-                  {state.gm.enabled ? '🟢 修改器已启用' : '⚪ 点击启用修改器'}
-                </button>
-              </div>
-
-              {state.gm.enabled && (
-                <>
-                  <div className="gm-switches-row">
-                    <label>
+                    <div className="pn1-inline-row" style={{ marginTop: 10 }}>
+                      <select
+                        className="pn1-input"
+                        value={selectedOutfitId}
+                        onChange={(e) => setSelectedOutfitId(e.target.value)}
+                      >
+                        {OUTFITS.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            [{o.rarity === 'orange' ? '橙42' : o.rarity === 'blue' ? '蓝35' : '灰27'}]{' '}
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
                       <input
-                        type="checkbox"
-                        checked={state.gm.alwaysSynthSuccess}
-                        onChange={(e) =>
-                          onUpdateGM({ ...state.gm, alwaysSynthSuccess: e.target.checked })
-                        }
+                        type="number"
+                        className="pn1-input"
+                        min={0}
+                        max={27}
+                        style={{ width: 76 }}
+                        value={selectedOutfitPlus}
+                        onChange={(e) => setSelectedOutfitPlus(Number(e.target.value))}
                       />
-                      合成屋 100% 成功率
-                    </label>
-                    <label>
+                      <button
+                        type="button"
+                        className="pn1-lacquer-btn gold"
+                        onClick={() => {
+                          onGMGiveOutfit(selectedOutfitId, selectedOutfitPlus);
+                          setStatusMsg('✓ 指定外套已发放到背包！');
+                        }}
+                      >
+                        发放外套
+                      </button>
+                    </div>
+
+                    <div className="pn1-inline-row" style={{ marginTop: 10 }}>
+                      <select
+                        className="pn1-input"
+                        value={selectedPetId}
+                        onChange={(e) => setSelectedPetId(e.target.value)}
+                      >
+                        {PETS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            [价值{p.synthValue}] {p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="pn1-lacquer-btn gold"
+                        onClick={() => {
+                          onGMGivePet(selectedPetId);
+                          setStatusMsg('✓ 灵宠已发放到背包！');
+                        }}
+                      >
+                        发放宠物
+                      </button>
+
                       <input
-                        type="checkbox"
-                        checked={state.gm.infiniteChakraInBattle}
-                        onChange={(e) =>
-                          onUpdateGM({ ...state.gm, infiniteChakraInBattle: e.target.checked })
-                        }
+                        type="number"
+                        className="pn1-input"
+                        min={1}
+                        max={170}
+                        style={{ width: 84 }}
+                        value={targetFloor}
+                        onChange={(e) => setTargetFloor(Number(e.target.value))}
                       />
-                      战斗无限查克拉（免疫抽蓝）
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={state.gm.tripleDropRate}
-                        onChange={(e) =>
-                          onUpdateGM({ ...state.gm, tripleDropRate: e.target.checked })
-                        }
-                      />
-                      橙装/金装三倍高爆率
-                    </label>
-                  </div>
-
-                  <div className="gm-buttons-grid">
-                    <button
-                      type="button"
-                      className="action-btn primary"
-                      onClick={() => {
-                        onGMGrantCurrency();
-                        setStatusMsg('✓ 已发放 +50,000石子 / +2,000礼券 / +1,000金子！');
-                      }}
-                    >
-                      💰 发放 5万石子 + 2千礼券 + 1千金子
-                    </button>
-                    <button
-                      type="button"
-                      className="action-btn"
-                      onClick={() => {
-                        onGMFullStamina();
-                        setStatusMsg('✓ 行动体力已补满！');
-                      }}
-                    >
-                      🍙 补满行动体力
-                    </button>
-                    <button
-                      type="button"
-                      className="action-btn"
-                      onClick={() => {
-                        onGMLevelUp(5);
-                        setStatusMsg('✓ 角色直升 +5 级！');
-                      }}
-                    >
-                      ⬆️ 角色等级 +5
-                    </button>
-                    <button
-                      type="button"
-                      className="action-btn primary"
-                      onClick={() => {
-                        onGMGiveGoldGearSet();
-                        setStatusMsg('✓ 已锻造全套8件当前等级【4S神铸金装】放入背包！');
-                      }}
-                    >
-                      ⚔️ 一键发放全套 8 件 4S 神铸金装
-                    </button>
-                  </div>
-
-                  <div className="inline-form-row">
-                    <span>指定发放外套：</span>
-                    <select
-                      value={selectedOutfitId}
-                      onChange={(e) => setSelectedOutfitId(e.target.value)}
-                    >
-                      {OUTFITS.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          [{o.rarity.toUpperCase()}] {o.name} (BMV {o.bmvStr}/{o.bmvAgi}/{o.bmvSta})
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={selectedOutfitPlus}
-                      onChange={(e) => setSelectedOutfitPlus(Number(e.target.value))}
-                    >
-                      {[0, 3, 6, 9, 12, 18, 24, 27].map((p) => (
-                        <option key={p} value={p}>
-                          +{p}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="action-btn primary"
-                      onClick={() => {
-                        onGMGiveOutfit(selectedOutfitId, selectedOutfitPlus);
-                        setStatusMsg(`✓ 已发放指定 +${selectedOutfitPlus} 外套至行囊！`);
-                      }}
-                    >
-                      发送外套
-                    </button>
-                  </div>
-
-                  <div className="inline-form-row">
-                    <span>指定发放灵宠：</span>
-                    <select
-                      value={selectedPetId}
-                      onChange={(e) => setSelectedPetId(e.target.value)}
-                    >
-                      {PETS.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.emoji} {p.name} ({p.aidSkillName})
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="action-btn primary"
-                      onClick={() => {
-                        onGMGivePet(selectedPetId);
-                        setStatusMsg('✓ 已发放灵宠至行囊！');
-                      }}
-                    >
-                      发送灵宠
-                    </button>
-
-                    <span>跳层虚夜宫：</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={170}
-                      value={targetFloor}
-                      onChange={(e) => setTargetFloor(Number(e.target.value))}
-                      style={{ width: 72 }}
-                    />
-                    <button
-                      type="button"
-                      className="action-btn"
-                      onClick={() => {
-                        onGMSetTowerFloor(Math.min(170, Math.max(0, targetFloor)));
-                        setStatusMsg(`✓ 虚夜宫进度已设为第 ${targetFloor} 层！`);
-                      }}
-                    >
-                      设定层数
-                    </button>
-                  </div>
-                </>
-              )}
+                      <button
+                        type="button"
+                        className="pn1-lacquer-btn"
+                        onClick={() => {
+                          onGMSetTowerFloor(Math.max(0, Math.min(170, targetFloor)));
+                          setStatusMsg(`✓ 虚夜宫进度已设为 ${targetFloor} 层！`);
+                        }}
+                      >
+                        跳层虚夜宫
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {tab === 'assets' && (
-          <div className="modal-body-stack">
-            <div className="forge-card-block">
-              <h4>🎨 原版拆包贴图 / 立绘无缝替换接口</h4>
-              <p className="sk-desc">
-                本工程默认采用高清 Q 版二头身动漫矢量/Canvas 动态渲染，同时已内置<strong>零改代码贴图自动嗅探系统</strong>！只要将原版 PNG 透明立绘放入以下目录并按外套 ID 命名，游戏界面与横版战斗舞台将自动优先渲染原版素材：
+          {tab === 'assets' && (
+            <div className="pn1-parchment-box">
+              <h4>内置 24 套 Q 版角色立绘 & 外部自定义贴图替换</h4>
+              <p className="pn1-muted">
+                本单机版已内置 24 套原版风格 2.5 头身高清透明 Q 版角色与 8 只经典灵宠素材。若你想进一步替换自己收藏的拆包贴图：
               </p>
-              <pre className="code-guide-box">{`public/assets/custom/outfits/
-  ├── little_jun.png      # 小军（初心者）
-  ├── naruto_classic.png  # 漩涡鸣人
-  ├── sasuke_hebi.png     # 宇智波佐助
-  ├── ichigo_shikai.png   # 黑崎一护
-  ├── minato.png          # 波风水门（四代火影）
-  ├── itachi.png          # 宇智波鼬
-  ├── gaara.png           # 我爱罗
-  ├── deidara.png         # 迪达拉
-  ├── hitsugaya.png       # 日番谷冬狮郎
-  ├── ulquiorra.png       # 乌尔奇奥拉
-  ├── grimmjow.png        # 葛力姆乔
-  ├── bijuu_naruto.png    # 九尾仙人·鸣人（小忍2金）
-  ├── vasto_ichigo.png    # 完全虚化·牛头一护（小忍2金）
-  ├── hogyoku_aizen.png   # 崩玉融合·蓝染（小忍2金）
-  └── six_paths_pain.png  # 六道佩恩·天道（小忍2金）`}</pre>
+              <p style={{ fontSize: 13, lineHeight: 1.7 }}>
+                1. 将角色 PNG 放入 <code>public/assets/custom/outfits/&lt;外套ID&gt;.png</code>（例如{' '}
+                <code>naruto_classic.png</code>、<code>minato.png</code>）。
+                <br />
+                2. 在 <code>public/assets/custom/manifest.json</code> 的 <code>"outfits"</code>{' '}
+                数组中填入该外套 ID，刷新即可无损覆盖显示！
+              </p>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

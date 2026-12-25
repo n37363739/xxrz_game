@@ -1,6 +1,14 @@
-export type OutfitRarity = 'gray' | 'blue' | 'orange' | 'gold';
+import type { SceneBgKey } from '../assets/spriteRegistry';
+
+// Authentic 《小小忍者》1 (Pockie Ninja 1) rarity tiers:
+// Outfits are strictly Gray (27), Blue (35), Orange (42);
+// Equipment/Sets add Gold (4S) and Green (Valhalla/Arena Sets).
+export type OutfitTier = 'gray' | 'blue' | 'orange';
+export type ItemRarity = 'gray' | 'blue' | 'orange' | 'gold' | 'green';
 
 export type WeaponType = 'sharp' | 'blunt' | 'fist';
+
+export type VillageId = '火之村' | '水之村' | '风之村' | '雷之村' | '土之村';
 
 export type SkillSchool =
   | 'fire'
@@ -24,15 +32,9 @@ export type SkillTrigger =
 
 export interface AvatarVisual {
   hairColor: string;
-  hairStyle: 'spiky' | 'sasuke' | 'long' | 'bob' | 'bald_band' | 'ponytail' | 'silver_sweep' | 'hollow_horns';
   outfitColor: string;
   accentColor: string;
-  skinColor?: string;
-  headbandColor?: string;
-  eyeStyle?: 'normal' | 'sharingan' | 'byakugan' | 'rinnegan' | 'hollow' | 'sage';
-  weaponVisual: 'kunai' | 'katana' | 'zanpakuto' | 'gourd' | 'fan' | 'scythe' | 'fists';
   auraColor?: string;
-  customSprite?: string; // Optional path under /assets/custom/outfits/<id>.png
 }
 
 export interface OutfitDef {
@@ -40,22 +42,24 @@ export interface OutfitDef {
   name: string;
   title: string;
   series: 'naruto' | 'bleach' | 'espada' | 'original';
-  rarity: OutfitRarity;
-  synthValue: number; // 28 gray, 35 blue, 42 orange, 50 gold
+  rarity: OutfitTier;
+  synthValue: number; // Original PN1: 27 gray, 35 blue, 42 orange
   weaponPreference: WeaponType;
   // Base stats at +0
   baseStr: number;
   baseAgi: number;
   baseSta: number;
-  // Growth per +1 synthesis level
+  // Growth bracket (+X) shown next to outfit stats in PN1, e.g. 力量 24 (+1.25)
   strGrowth: number;
   agiGrowth: number;
   staGrowth: number;
-  // Hidden Base Multiplier Values (BMV) - smaller number = stronger scaling!
-  // (Total Stat / BMV) = % bonus to Attack/Speed/HP&Chakra and flat Block/Dodge
-  bmvStr: number; // e.g., 6 ~ 22 points per 1% Attack & +1 Block
-  bmvAgi: number; // e.g., 6 ~ 22 points per 1% Speed & +1 Dodge
-  bmvSta: number; // e.g., 6 ~ 18 points per 1% HP & Chakra
+  // Hidden Base Multiplier Values (BMV) - smaller number = higher % conversion!
+  // Every bmvStr points of STR = +1% Attack & +1 Block
+  // Every bmvAgi points of AGI = +1% Speed & +1 Dodge
+  // Every bmvSta points of STA = +1% HP & Chakra
+  bmvStr: number;
+  bmvAgi: number;
+  bmvSta: number;
   specialtySchool: SkillSchool;
   specialtyBonusDesc: string;
   lore: string;
@@ -72,7 +76,7 @@ export interface SkillDef {
   cooldown: number;     // Turns cooldown
   damageMult?: number;  // Percentage of base attack (e.g., 1.8 = 180%)
   desc: string;
-  effectTag: string;    // Short UI pill tag e.g. '冰冻控制', '反伤护盾', '连击追伤'
+  effectTag: string;    // Short UI tag e.g. '冰封双倍', '反伤60%', '连击追伤'
   iconColor: string;
   iconSymbol: string;
 }
@@ -90,13 +94,14 @@ export type EquipSlot =
   | 'weapon'
   | 'helm'
   | 'armor'
+  | 'ring'
   | 'cloak'
   | 'bracer'
   | 'belt'
   | 'boots'
   | 'amulet';
 
-export type EquipQuality = 'white' | 'blue_1s' | 'blue_2s' | 'orange_3s' | 'gold_4s';
+export type EquipQuality = 'white' | 'blue_1s' | 'blue_2s' | 'orange_3s' | 'gold_4s' | 'green_set';
 
 export type StatKey =
   | 'str'
@@ -131,14 +136,17 @@ export interface GemDef {
   value: number;
   color: string;
   synthValue: number;
+  spriteKey: string;
 }
 
 export interface PetDef {
   id: string;
   name: string;
-  category: 'beast' | 'dragon' | 'spirit' | 'summon';
-  rarity: OutfitRarity;
-  synthValue: number; // 30 common, 40 rare/dragon, 50 mythic
+  // PN1 3-stage evolution names (+0 幼年 -> +9 成长 -> +18 究极)
+  stageNames: [string, string, string];
+  category: 'artificial' | 'plant' | 'beast' | 'summon' | 'dragon' | 'tailed_beast';
+  rarity: OutfitTier;
+  synthValue: number; // PN1: 30 wild/artificial/plant/beast, 40 summon/dragon/tailed
   aidSkillName: string;
   aidTriggerChance: number;
   aidDesc: string;
@@ -146,30 +154,56 @@ export interface PetDef {
   auraStat: StatKey;
   auraValue: number;
   color: string;
-  emoji: string;
 }
+
+export type PetFoodGroup = '药材' | '蔬果' | '谷物' | '肉类' | '甜点' | '其他';
 
 export interface ConsumableDef {
   id: string;
   name: string;
   category: 'material' | 'medicine' | 'book' | 'box' | 'ticket';
-  rarity: OutfitRarity;
+  rarity: ItemRarity;
   synthValue: number;
   desc: string;
   priceStones: number;
-  icon: string;
+  priceCoupons?: number;
+  spriteKey: string;
+  satiety?: number;
+  foodGroup?: PetFoodGroup;
+  iconType:
+    | 'lucky_gem'
+    | 'enhance_stone'
+    | 'talisman'
+    | 'drill'
+    | 'card'
+    | 'watermelon'
+    | 'chili'
+    | 'onigiri'
+    | 'potion'
+    | 'elixir'
+    | 'scroll_page'
+    | 'book'
+    | 'exp_seal'
+    | 'pet_egg'
+    | 'jar_ticket'
+    | 'outfit_box_blue'
+    | 'outfit_box_orange'
+    | 'reset_stone';
 }
 
 export interface InventoryItem {
   uid: string;
   kind: 'outfit' | 'equip' | 'pet' | 'gem' | 'consumable';
-  refId: string; // OutfitDef.id, PetDef.id, GemDef.id, ConsumableDef.id, or template id
+  refId: string;
   name: string;
-  rarity: OutfitRarity;
+  rarity: ItemRarity;
   synthValue: number;
   count: number;
-  // Outfit/Pet specific
-  plusLevel?: number; // +0 ~ +27
+  iconKey?: string;
+  // Outfit/Pet synthesis enhancement (+0 ~ +27)
+  plusLevel?: number;
+  petSatiety?: number;
+  learnedPetSkills?: string[];
   // Equipment specific
   slot?: EquipSlot;
   quality?: EquipQuality;
@@ -178,6 +212,8 @@ export interface InventoryItem {
   baseStatType?: StatKey;
   baseStatVal?: number;
   enhanceLevel?: number; // +0 ~ +16
+  unidentified?: boolean; // 原版黑忍具店/野外掉落未鉴定装备
+  enchantBonus?: { stat: StatKey; value: number }; // 铸造屋【附魔】加成
   affixes?: EquipAffix[];
   maxSockets?: number;
   gems?: string[]; // GemDef.id[]
@@ -196,7 +232,7 @@ export interface ComputedStats {
   maxAtk: number;
   hp: number;
   chakra: number;
-  speed: number; // e.g., 1.25 attacks/sec equivalent
+  speed: number;
   hit: number;
   dodge: number;
   crit: number;
@@ -205,71 +241,17 @@ export interface ComputedStats {
   block: number;
   def: number;
   defBreak: number;
+  damageReductionPct: number; // 火之村减伤特性
   combatPower: number;
-}
-
-// Pockie Ninja 2 Systems
-export interface BloodlineDef {
-  id: string;
-  name: string;
-  clan: string;
-  rarity: OutfitRarity;
-  passiveDesc: string;
-  bonuses: Partial<Record<StatKey, number>>;
-  specialSkillBoost?: SkillSchool;
-  color: string;
-}
-
-export interface BloodsoulItem {
-  uid: string;
-  name: string;
-  stat: StatKey;
-  level: number;
-  value: number;
-  rarity: OutfitRarity;
-}
-
-export interface ZanpakutoDef {
-  id: string;
-  name: string;
-  owner: string;
-  shikaiQuote: string;
-  bankaiName: string;
-  color: string;
-  baseBonuses: Partial<Record<StatKey, number>>;
-  combatProcDesc: string;
-}
-
-export interface ZanpakutoState {
-  activeId: string;
-  unlockedIds: string[];
-  spiritLevel: number; // 刀灵等级
-  refineStats: EquipAffix[]; // 刀灵洗炼词条（可锁词条洗炼）
-  bankaiLevel: number; // 卍解等级 1~10（解锁水晶槽）
-  crystals: { slot: number; stat: StatKey; value: number }[];
-}
-
-export interface HomesteadWorker {
-  id: string;
-  name: string;
-  outfitId: string;
-  power: number;
-  task: 'mine_stones' | 'brew_chakra' | 'scribble_scrolls';
-  assignedAt: number;
-}
-
-export interface HomesteadState {
-  level: number;
-  treeMaturity: number; // 0-100
-  lastHarvestAt: number;
-  workers: HomesteadWorker[];
 }
 
 export interface MapZone {
   id: string;
   name: string;
   minLevel: number;
-  bg: 'angel_city' | 'forest_arena' | 'las_noches';
+  bg: SceneBgKey;
+  mapX: number; // Percentage coordinate on World Map (0-100)
+  mapY: number;
   desc: string;
   monsters: EnemyTemplate[];
   dropRarityWeights: Record<EquipQuality, number>;
@@ -306,10 +288,35 @@ export interface ValhallaStage {
   id: string;
   name: string;
   levelReq: number;
+  bg: SceneBgKey;
   desc: string;
   waves: EnemyTemplate[][];
   setDropName: string;
+  setId: string;
   stoneReward: number;
+}
+
+// Authentic PN1 Slave/Apprentice Capture system (竞技场手下败将抓捕互动)
+export interface CapturedServant {
+  id: string;
+  name: string;
+  title: string;
+  outfitId: string;
+  level: number;
+  capturedAt: number;
+  lastInteractedAt: number;
+  mood: string;
+}
+
+export interface QuestCounters {
+  monstersDefeated: number;
+  explorationsCount: number;
+  cardFlipsCount: number;
+  jarsSmashed: number;
+  synthsCount: number;
+  arenaWins: number;
+  forgesCount: number;
+  servantsInteracted: number;
 }
 
 export interface GMConfig {
@@ -323,45 +330,48 @@ export interface GameState {
   version: number;
   slotIndex: number;
   playerName: string;
-  village: '火之村' | '风之村' | '水之村' | '雷之村' | '土之村';
+  village: VillageId;
   level: number;
   exp: number;
   stones: number;       // 石子（主货币）
-  coupons: number;      // 礼券（单机免费掉落，原商城券）
-  gold: number;         // 金子（BOSS/爬塔/竞技场掉落）
-  staminaPts: number;   // 行动值 / 体力
+  coupons: number;      // 礼券（绑定点券）
+  gold: number;         // 金子（打BOSS/竞技/任务获得）
+  medals: number;       // 竞技场奖牌（用于砸罐子 & 军衔）
+  staminaPts: number;   // 行动力 VP（野外探索/打怪消耗）
   maxStaminaPts: number;
 
   // Equipped Loadout
   equippedOutfitUid: string;
   equippedPetUid: string | null;
-  equippedGear: Partial<Record<EquipSlot, string>>; // EquipSlot -> InventoryItem.uid
+  equippedGear: Partial<Record<EquipSlot, string>>;
   equippedSkills: string[]; // Max 6 SkillDef.id
-  unlockedSkills: string[]; // All 40 unlockable or learned via skill scrolls
-  schoolMasteryLevels: Record<SkillSchool, number>; // 10 passive masteries Lv.1~20
+  unlockedSkills: string[];
+  schoolMasteryLevels: Record<SkillSchool, number>;
 
-  // Inventory
+  // Inventory & Wardrobe (我的衣柜)
   inventory: InventoryItem[];
+  wardrobe: InventoryItem[];
 
-  // Pockie Ninja 2 Systems
-  activeBloodlineId: string | null;
-  unlockedBloodlines: string[];
-  bloodlineLevels: Record<string, number>;
-  equippedBloodsouls: BloodsoulItem[];
-  zanpakuto: ZanpakutoState;
-  homestead: HomesteadState;
-
-  // Progression & Modes
+  // Progression & PN1 Modes
   currentZoneId: string;
   afkStartedAt: number | null;
   lastSavedAt: number;
-  lasNochesFloor: number;      // Highest cleared floor (1 ~ 170)
-  arenaRank: number;           // Rank #1 ~ #50
-  arenaPoints: number;
+  lasNochesFloor: number;      // 恶魔城/虚夜宫最高层数 (0 ~ 170)
+  fauxBodies: number;          // 虚夜宫替身义骸数量
+  arenaRank: number;           // 竞技场排名 #1 ~ #30
+  arenaPoints: number;         // 军阶积分（学前班→小学→初中→高中→博士）
+  arenaWinStreak: number;      // 连胜次数
+  arenaDefeatedIds: string[];  // 本轮竞技场已击败盖章对手
+  servants: CapturedServant[]; // 奴隶/手下栏（最多3名）
   defeatedBossIds: string[];
-  collectedOutfitIds: string[]; // 图鉴收集属性加成
+  collectedOutfitIds: string[]; // 外套录图鉴收集
 
-  // Settings & GM
+  // Ninja Log & Quests
+  questCounters: QuestCounters;
+  claimedQuestIds: string[];
+
+  // Audio & Battle Settings & GM
+  soundEnabled: boolean;
   battleSpeed: 1 | 2 | 4;
   gm: GMConfig;
 }

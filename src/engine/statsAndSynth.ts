@@ -1,10 +1,8 @@
 import { OUTFITS, OUTFIT_MAP } from '../data/outfits';
 import {
-  BLOODLINES,
   GEM_MAP,
   PETS,
   PET_MAP,
-  ZANPAKUTOS,
   createConsumableItem,
   createGemItem,
   createOutfitItem,
@@ -21,7 +19,7 @@ import type {
 } from '../types/game';
 
 export function expForNextLevel(level: number): number {
-  return Math.round(100 + level * 65 + Math.pow(level, 1.85) * 18);
+  return Math.round(100 + level * 65 + Math.pow(level, 1.82) * 17);
 }
 
 export function computePlayerStats(state: GameState): ComputedStats {
@@ -33,37 +31,37 @@ export function computePlayerStats(state: GameState): ComputedStats {
 
   // Base flat stats before BMV scaling
   const flat: Record<StatKey, number> = {
-    str: Math.round(15 + state.level * 3.2 + outfit.baseStr + plus * outfit.strGrowth * 8),
-    agi: Math.round(15 + state.level * 3.2 + outfit.baseAgi + plus * outfit.agiGrowth * 8),
-    sta: Math.round(15 + state.level * 3.5 + outfit.baseSta + plus * outfit.staGrowth * 8),
-    minAtk: Math.round(18 + state.level * 4.2),
-    maxAtk: Math.round(26 + state.level * 5.6),
+    str: Math.round(16 + state.level * 3.3 + outfit.baseStr + plus * outfit.strGrowth * 8.5),
+    agi: Math.round(16 + state.level * 3.3 + outfit.baseAgi + plus * outfit.agiGrowth * 8.5),
+    sta: Math.round(16 + state.level * 3.6 + outfit.baseSta + plus * outfit.staGrowth * 8.5),
+    minAtk: Math.round(20 + state.level * 4.4),
+    maxAtk: Math.round(28 + state.level * 5.8),
     speed: 0,
-    hp: Math.round(240 + state.level * 46),
-    chakra: Math.round(180 + state.level * 14),
-    hit: Math.round(64 + state.level * 12),
-    dodge: Math.round(24 + state.level * 6),
-    crit: Math.round(32 + state.level * 6),
-    const: Math.round(24 + state.level * 6),
-    pierce: Math.round(24 + state.level * 5),
-    block: Math.round(24 + state.level * 5),
-    def: Math.round(25 + state.level * 8),
-    defBreak: Math.round(16 + state.level * 5),
+    hp: Math.round(255 + state.level * 48),
+    chakra: Math.round(190 + state.level * 15),
+    hit: Math.round(68 + state.level * 12),
+    dodge: Math.round(26 + state.level * 6),
+    crit: Math.round(34 + state.level * 6),
+    const: Math.round(26 + state.level * 6),
+    pierce: Math.round(26 + state.level * 5),
+    block: Math.round(26 + state.level * 5),
+    def: Math.round(28 + state.level * 8),
+    defBreak: Math.round(18 + state.level * 5),
   };
 
-  // Outfit Collection Codex Bonus (+3 all base stats per collected outfit)
-  const codexBonus = state.collectedOutfitIds.length * 3;
+  // 外套录 (Outfit Codex) 收集加成：每点亮 1 套动漫外套，全基础三围 +4
+  const codexBonus = state.collectedOutfitIds.length * 4;
   flat.str += codexBonus;
   flat.agi += codexBonus;
   flat.sta += codexBonus;
 
-  // Equipment bonuses + Enhance (+12% base stat per enhance level) + Affixes + Gems + Set counts
+  // 8-Slot Equipment + Forge Enhancement (+14% per enhance level) + Enchant + Affixes + Socketed Gems + Set Counts
   const setCounts: Record<string, number> = {};
   (Object.keys(state.equippedGear) as EquipSlot[]).forEach((slot) => {
     const uid = state.equippedGear[slot];
     if (!uid) return;
     const eq = state.inventory.find((i) => i.uid === uid);
-    if (!eq) return;
+    if (!eq || eq.unidentified) return;
 
     if (eq.setId) {
       setCounts[eq.setId] = (setCounts[eq.setId] ?? 0) + 1;
@@ -74,20 +72,25 @@ export function computePlayerStats(state: GameState): ComputedStats {
       const val = Math.round(eq.baseStatVal * enhMult);
       flat[eq.baseStatType] += val;
       if (eq.baseStatType === 'maxAtk') {
-        flat.minAtk += Math.round(val * 0.72);
+        flat.minAtk += Math.round(val * 0.74);
       }
     }
 
-    // Weapon affinity match with outfit (+10% weapon attack)
+    // 武器流派契合（锐器/钝器/拳套与当前外套匹配时 +12% 武器攻击）
     if (slot === 'weapon' && eq.weaponType === outfit.weaponPreference && eq.baseStatVal) {
       const matchBonus = Math.round(eq.baseStatVal * enhMult * 0.12);
       flat.maxAtk += matchBonus;
       flat.minAtk += Math.round(matchBonus * 0.75);
     }
 
+    if (eq.enchantBonus) {
+      flat[eq.enchantBonus.stat] += eq.enchantBonus.value;
+      if (eq.enchantBonus.stat === 'maxAtk') flat.minAtk += Math.round(eq.enchantBonus.value * 0.72);
+    }
+
     eq.affixes?.forEach((af) => {
       flat[af.stat] += af.value;
-      if (af.stat === 'maxAtk') flat.minAtk += Math.round(af.value * 0.7);
+      if (af.stat === 'maxAtk') flat.minAtk += Math.round(af.value * 0.72);
     });
 
     eq.gems?.forEach((gemId) => {
@@ -96,89 +99,99 @@ export function computePlayerStats(state: GameState): ComputedStats {
     });
   });
 
-  // Valhalla Set Bonuses (2pc / 4pc)
-  Object.entries(setCounts).forEach(([, cnt]) => {
-    if (cnt >= 2) {
-      flat.str += 45;
-      flat.agi += 45;
-      flat.sta += 45;
-    }
-    if (cnt >= 4) {
-      flat.crit += 128;
-      flat.dodge += 128;
-      flat.hit += 128;
-      flat.hp += 450;
+  // 绿色英灵殿/竞技套装效果 (2件套 / 4件套)
+  Object.entries(setCounts).forEach(([setId, cnt]) => {
+    if (setId === 'valhalla_aegis') {
+      if (cnt >= 2) {
+        flat.sta += 75;
+        flat.def += 95;
+      }
+      if (cnt >= 4) {
+        flat.hp += 850;
+        flat.block += 160;
+        flat.const += 150;
+      }
+    } else if (setId === 'arena_champion') {
+      if (cnt >= 2) {
+        flat.str += 65;
+        flat.agi += 65;
+      }
+      if (cnt >= 4) {
+        flat.maxAtk += 140;
+        flat.minAtk += 100;
+        flat.hit += 150;
+        flat.defBreak += 150;
+      }
+    } else {
+      if (cnt >= 2) {
+        flat.str += 45;
+        flat.agi += 45;
+        flat.sta += 45;
+      }
+      if (cnt >= 4) {
+        flat.speed += 5;
+        flat.crit += 135;
+        flat.dodge += 135;
+        flat.hp += 480;
+      }
     }
   });
 
-  // Pet Aura
+  // 出战宠物光环加成（+9二阶、+18三阶额外突破）
   if (state.equippedPetUid) {
     const petItem = state.inventory.find((i) => i.uid === state.equippedPetUid);
     const petDef = petItem ? PET_MAP[petItem.refId] : undefined;
     if (petDef && petItem) {
-      const petScale = 1 + (petItem.plusLevel ?? 0) * 0.18;
+      const pLv = petItem.plusLevel ?? 0;
+      const evoBonus = pLv >= 18 ? 0.65 : pLv >= 9 ? 0.3 : 0;
+      const petScale = 1 + pLv * 0.18 + evoBonus;
       flat[petDef.auraStat] += Math.round(petDef.auraValue * petScale);
     }
   }
 
-  // Pockie Ninja 2: Bloodline Limit & Bloodsouls
-  if (state.activeBloodlineId) {
-    const bl = BLOODLINES.find((b) => b.id === state.activeBloodlineId);
-    const blLv = state.bloodlineLevels[state.activeBloodlineId] ?? 1;
-    if (bl) {
-      const scale = 1 + (blLv - 1) * 0.22;
-      (Object.entries(bl.bonuses) as [StatKey, number][]).forEach(([k, v]) => {
-        flat[k] += Math.round(v * scale);
-      });
-    }
-  }
-  state.equippedBloodsouls.forEach((bs) => {
-    flat[bs.stat] += bs.value;
-  });
+  // ================= 原版五大国属性加成（新浪2011新手教程真实设定） =================
+  let villageAtkDefMult = 1.0;
+  let villageSpeedMult = 1.0;
+  let damageReductionPct = 0;
 
-  // Pockie Ninja 2: Zanpakuto & Bankai Crystals
-  const zanDef = ZANPAKUTOS.find((z) => z.id === state.zanpakuto.activeId);
-  if (zanDef) {
-    const spiritMult = 1 + (state.zanpakuto.spiritLevel - 1) * 0.16;
-    (Object.entries(zanDef.baseBonuses) as [StatKey, number][]).forEach(([k, v]) => {
-      flat[k] += Math.round(v * spiritMult);
-    });
+  if (state.village === '火之村') {
+    damageReductionPct = 6;
+  } else if (state.village === '水之村') {
+    flat.hit += 75;
+  } else if (state.village === '风之村') {
+    villageAtkDefMult = 1.06;
+  } else if (state.village === '雷之村') {
+    villageSpeedMult = 1.08;
+  } else if (state.village === '土之村') {
+    flat.crit += 65;
   }
-  state.zanpakuto.refineStats.forEach((af) => {
-    flat[af.stat] += af.value;
-  });
-  state.zanpakuto.crystals.forEach((cr) => {
-    if (cr.slot <= state.zanpakuto.bankaiLevel) {
-      flat[cr.stat] += cr.value;
-    }
-  });
 
-  // ================= Authentic Pockie Ninja BMV Multiplier Formulas =================
-  // (Total Stat / Outfit BMV) = % multiplier & secondary stat conversion
+  // ================= 原版隐藏 BMV 百分比成长公式 =================
   const strMultPct = Number((flat.str / outfit.bmvStr).toFixed(1));
   const agiMultPct = Number((flat.agi / outfit.bmvAgi).toFixed(1));
   const staMultPct = Number((flat.sta / outfit.bmvSta).toFixed(1));
 
-  const atkMultiplier = 1 + strMultPct / 100;
+  const atkMultiplier = (1 + strMultPct / 100) * villageAtkDefMult;
   const hpMultiplier = 1 + staMultPct / 100;
-  const speedFromAgi = agiMultPct * 0.012; // Smooth ATB scaling
+  const speedFromAgi = agiMultPct * 0.012;
 
   const minAtk = Math.round(flat.minAtk * atkMultiplier);
   const maxAtk = Math.max(minAtk + 6, Math.round(flat.maxAtk * atkMultiplier));
   const hp = Math.round(flat.hp * hpMultiplier);
-  const chakra = Math.round(flat.chakra * (1 + staMultPct / 135));
-  const speed = Number((1.05 + speedFromAgi + flat.speed * 0.02).toFixed(2));
+  const chakra = Math.round(flat.chakra * (1 + staMultPct / 130));
+  const speed = Number(((1.05 + speedFromAgi + flat.speed * 0.02) * villageSpeedMult).toFixed(2));
+  const def = Math.round(flat.def * villageAtkDefMult);
 
-  // Strength adds Block (1 unit per BMV, scaled to 16pt=1% system), Agility adds Dodge
   const block = Math.round(flat.block + (flat.str / outfit.bmvStr) * 4.5);
   const dodge = Math.round(flat.dodge + (flat.agi / outfit.bmvAgi) * 4.5);
 
   const combatPower = Math.round(
-    (minAtk + maxAtk) * 2.4 +
+    (minAtk + maxAtk) * 2.45 +
       hp * 0.38 +
       chakra * 0.3 +
-      speed * 260 +
-      (flat.hit + dodge + flat.crit + flat.const + flat.pierce + block + flat.def + flat.defBreak) * 0.85
+      speed * 270 +
+      (flat.hit + dodge + flat.crit + flat.const + flat.pierce + block + def + flat.defBreak) * 0.86 +
+      damageReductionPct * 28
   );
 
   return {
@@ -200,13 +213,14 @@ export function computePlayerStats(state: GameState): ComputedStats {
     const: flat.const,
     pierce: flat.pierce,
     block,
-    def: flat.def,
+    def,
     defBreak: flat.defBreak,
+    damageReductionPct,
     combatPower,
   };
 }
 
-// ================= 经典 3 合 1 合成屋公式引擎 =================
+// ================= 《小小忍者》1 百变合成（三合一公式引擎） =================
 export interface SynthesisPreview {
   recipeTitle: string;
   resultDesc: string;
@@ -220,6 +234,8 @@ export function getSynthesisPreview(
   alwaysSuccess = false
 ): SynthesisPreview | null {
   if (!slots[0] || !slots[1] || !slots[2]) return null;
+  // Slot 0 is Main Item (主物品), Slot 1 & 2 are Catalysts (催化副料), matching Sina 2011 Synthesis rules!
+  const mainSlot = slots[0];
   const items = [slots[0], slots[1], slots[2]];
 
   const hasLuckyGem = items.some((i) => i.kind === 'consumable' && i.refId === 'lucky_gem');
@@ -229,31 +245,32 @@ export function getSynthesisPreview(
   const gems = items.filter((i) => i.kind === 'gem');
   const consumables = items.filter((i) => i.kind === 'consumable');
 
-  const capRate = (r: number) => (alwaysSuccess ? 100 : Math.min(100, Math.max(15, Math.round(r))));
+  const capRate = (r: number) => (alwaysSuccess ? 100 : Math.min(100, Math.max(18, Math.round(r))));
 
-  // 1. 3个相同外套 -> 外套 +1 突破强化（或 主外套 + 同品质外套 + 幸运宝石）
+  // 1. 外套突破升级：3件同款外套（或 主外套 + 同品阶外套 + 幸运宝石） -> +1（0->+1 原版100%成功！）
   if (
     (outfits.length === 3 && outfits[0].refId === outfits[1].refId && outfits[1].refId === outfits[2].refId) ||
     (outfits.length === 2 && hasLuckyGem && outfits[0].rarity === outfits[1].rarity)
   ) {
     const main = [...outfits].sort((a, b) => (b.plusLevel ?? 0) - (a.plusLevel ?? 0))[0];
-    const nextPlus = Math.min(27, (main.plusLevel ?? 0) + 1);
-    const baseRate = 96 - (main.plusLevel ?? 0) * 4 + (hasLuckyGem ? 20 : 0);
+    const curPlus = main.plusLevel ?? 0;
+    const nextPlus = Math.min(27, curPlus + 1);
+    const baseRate = curPlus === 0 ? 100 : 95 - curPlus * 4.2 + (hasLuckyGem ? 22 : 0);
     return {
-      recipeTitle: `外套突破强化 (+${nextPlus})`,
-      resultDesc: `【${main.name}】突破至 +${nextPlus}（大幅提升力量/敏捷/耐力基础成长）`,
-      successRate: capRate(baseRate),
-      stoneCost: 600 + nextPlus * 350,
+      recipeTitle: `外套升级合成 (+${nextPlus})`,
+      resultDesc: `主外套【${main.name}】突破至 +${nextPlus}（+0→+1 必定100%成功；失败保留主外套）`,
+      successRate: curPlus === 0 ? 100 : capRate(baseRate),
+      stoneCost: 500 + nextPlus * 320,
       execute: () => createOutfitItem(main.refId, nextPlus),
     };
   }
 
-  // 2. 亲热天堂残页 1 + 2 + 3 -> 《亲热天堂》珍藏卷
+  // 2. 亲热天堂上+中+下三卷残页 -> 《亲热天堂》珍藏本
   const pageIds = new Set(consumables.map((c) => c.refId));
   if (pageIds.has('icha_page_1') && pageIds.has('icha_page_2') && pageIds.has('icha_page_3')) {
     return {
-      recipeTitle: '名著装订：亲热天堂全卷',
-      resultDesc: '100% 合成为【《亲热天堂》珍藏卷】（使用得海量经验+石子+礼券）',
+      recipeTitle: '配方合成：《亲热天堂》珍藏本',
+      resultDesc: '集齐上/中/下三卷残页，100% 装订成《亲热天堂》珍藏本！',
       successRate: 100,
       stoneCost: 300,
       execute: () => createConsumableItem('icha_volume', 1),
@@ -264,66 +281,74 @@ export function getSynthesisPreview(
   if (gems.length === 3 && gems[0].refId === gems[1].refId && gems[1].refId === gems[2].refId && gems[0].refId.endsWith('_1')) {
     const upgradedId = gems[0].refId.replace('_1', '_3');
     return {
-      recipeTitle: '宝石精炼合成',
-      resultDesc: `合成为高阶【${GEM_MAP[upgradedId]?.name ?? '3级璀璨宝石'}】`,
+      recipeTitle: '宝石三合一精炼',
+      resultDesc: `100% 合成为高阶【${GEM_MAP[upgradedId]?.name ?? '3级璀璨宝石'}】`,
       successRate: 100,
-      stoneCost: 500,
+      stoneCost: 450,
       execute: () => createGemItem(upgradedId, 1),
     };
   }
 
-  // 4. 原版经典神配方：30价值宠物 + 匿名名片 + 匿名名片 = 100% 食腐秃鹰
+  // 4. 原版2011神配方：30价值宠物 + 匿名名片 + 匿名名片 = 100% 必出【食腐秃鹰】
   const anonCards = consumables.filter((c) => c.refId === 'anon_card');
   if (pets.length === 1 && pets[0].synthValue === 30 && anonCards.length === 2) {
     return {
-      recipeTitle: '经典秘方：召唤食腐秃鹰',
-      resultDesc: '【30宠 + 名片 + 名片】100% 必出 40价值稀有神宠【食腐秃鹰】！',
+      recipeTitle: '传奇配方：100% 召唤【食腐秃鹰】',
+      resultDesc: '2011全服流传秘方【30宠 + 匿名名片×2】零失败合出流血神宠【食腐秃鹰】！',
       successRate: 100,
-      stoneCost: 500,
+      stoneCost: 480,
       execute: () => createPetItem('vulture_pet', pets[0].plusLevel ?? 0),
     };
   }
 
-  // 5. 3只同款宠物 -> 宠物 +1 进化强化
+  // 5. 3只同款宠物 -> 宠物 +1 进化（+9 二段形态进化，+18 三段究极形态！）
   if (pets.length === 3 && pets[0].refId === pets[1].refId && pets[1].refId === pets[2].refId) {
     const mainPet = [...pets].sort((a, b) => (b.plusLevel ?? 0) - (a.plusLevel ?? 0))[0];
-    const nextPlus = Math.min(18, (mainPet.plusLevel ?? 0) + 1);
+    const curPlus = mainPet.plusLevel ?? 0;
+    const nextPlus = Math.min(18, curPlus + 1);
+    const evoHint = nextPlus === 9 ? ' ★触发二阶形态进化！' : nextPlus === 18 ? ' ★触发三阶究极形态进化！' : '';
     return {
-      recipeTitle: `灵宠进化 (+${nextPlus})`,
-      resultDesc: `【${mainPet.name}】进化至 +${nextPlus}（光环属性加成大幅增长）`,
-      successRate: capRate(92 - (mainPet.plusLevel ?? 0) * 4),
-      stoneCost: 700 + nextPlus * 300,
+      recipeTitle: `宠物强化进化 (+${nextPlus})`,
+      resultDesc: `【${mainPet.name}】提升至 +${nextPlus}${evoHint}`,
+      successRate: curPlus === 0 ? 100 : capRate(93 - curPlus * 4),
+      stoneCost: 600 + nextPlus * 280,
       execute: () => createPetItem(mainPet.refId, nextPlus),
     };
   }
 
-  // 6. 宠物进阶 / 洗冰钻龙宝宝 / 进阶九尾灵狐
-  if (pets.length >= 1) {
-    const mainPet = [...pets].sort((a, b) => b.synthValue - a.synthValue)[0];
+  // 6. 新浪2011攻略宠物升阶与大西瓜洗龙配方：
+  // - 40宠 + 大西瓜(32)×2 (或30+价值副料×2) = 100%不掉阶转换 40价值龙/通灵/尾兽宠（高概率出冰钻龙宝宝/九尾灵狐）
+  // - 30宠 + 30+价值副料×2 = 进阶为 40价值稀有宠物！
+  if (pets.length >= 1 && (mainSlot.kind === 'pet' || outfits.length === 0)) {
+    const mainPet = mainSlot.kind === 'pet' ? mainSlot : [...pets].sort((a, b) => b.synthValue - a.synthValue)[0];
     const others = items.filter((i) => i !== mainPet);
-    const avgOtherVal = (others[0].synthValue + others[1].synthValue) / 2;
+    const minOtherVal = Math.min(others[0].synthValue, others[1].synthValue);
+    const watermelons = consumables.filter((c) => c.refId === 'watermelon').length;
 
-    if (mainPet.synthValue >= 40 && (hasLuckyGem || others.every((o) => o.synthValue >= 39))) {
+    if (mainPet.synthValue === 40 && (watermelons === 2 || minOtherVal >= 30)) {
       return {
-        recipeTitle: '神宠觉醒：九尾灵狐',
-        resultDesc: '冲击小忍2最高50价值神话灵宠【九尾灵狐·九喇嘛】！',
-        successRate: capRate(hasLuckyGem ? 78 : 55),
-        stoneCost: 3200,
-        execute: () => createPetItem('kurama_cub', mainPet.plusLevel ?? 0),
+        recipeTitle: watermelons === 2 ? '西瓜洗龙秘方：40阶神宠转换' : '40阶稀有神宠转换',
+        resultDesc: '原版不掉阶洗宠配方！高概率直接洗出【冰钻龙宝宝】或【九尾灵狐】（保留+等级）！',
+        successRate: watermelons === 2 ? 100 : capRate(92),
+        stoneCost: 1400,
+        execute: () => {
+          const pool40 = PETS.filter((p) => p.synthValue === 40 && p.id !== mainPet.refId);
+          if (Math.random() < 0.45 && mainPet.refId !== 'ice_dragon_pet') {
+            return createPetItem('ice_dragon_pet', mainPet.plusLevel ?? 0);
+          }
+          const picked = pool40[Math.floor(Math.random() * pool40.length)] ?? PETS[PETS.length - 1];
+          return createPetItem(picked.id, mainPet.plusLevel ?? 0);
+        },
       };
     }
 
-    if (
-      (mainPet.synthValue === 40 && pets.length === 3) ||
-      (mainPet.synthValue === 30 && avgOtherVal >= 31)
-    ) {
+    if (mainPet.synthValue === 30 && minOtherVal >= 30) {
       return {
-        recipeTitle: '灵宠升阶（高概率出冰钻龙宝宝）',
-        resultDesc: '进阶为 40 合成价值稀有灵宠（45%直接出人气第一【冰钻龙宝宝】！）',
-        successRate: capRate(avgOtherVal >= 38 ? 82 : 65),
-        stoneCost: 1500,
+        recipeTitle: '宠物品质飞跃：30价值 → 40价值神宠',
+        resultDesc: '【30宠 + 高价值副料×2】升阶为 40价值通灵/龙系神宠（赤丸 / 蛤蟆吉 / 冰钻龙宝宝 / 九尾灵狐）！',
+        successRate: capRate(minOtherVal >= 35 || hasLuckyGem ? 86 : 72),
+        stoneCost: 1350,
         execute: () => {
-          if (Math.random() < 0.45) return createPetItem('ice_dragon_pet', 0);
           const pool40 = PETS.filter((p) => p.synthValue === 40);
           const picked = pool40[Math.floor(Math.random() * pool40.length)];
           return createPetItem(picked.id, 0);
@@ -331,12 +356,11 @@ export function getSynthesisPreview(
       };
     }
 
-    // 宠物 + 1S + 1S = 同阶洗宠（可洗冰钻龙）
     return {
-      recipeTitle: '同阶灵宠转换（洗宠配方）',
-      resultDesc: `随机转换为另一只 ${mainPet.synthValue} 合成价值宠物（保留强化等级）`,
+      recipeTitle: '同阶宠物随机转换',
+      resultDesc: `转换为另一只 ${mainPet.synthValue} 价值宠物（保留 +${mainPet.plusLevel ?? 0}）`,
       successRate: capRate(95),
-      stoneCost: 800,
+      stoneCost: 700,
       execute: () => {
         const pool = PETS.filter((p) => p.synthValue === mainPet.synthValue && p.id !== mainPet.refId);
         const picked = pool[Math.floor(Math.random() * pool.length)] ?? PETS[0];
@@ -345,18 +369,18 @@ export function getSynthesisPreview(
     };
   }
 
-  // 7. 外套升阶与洗外套公式（灰+2S+2S=蓝；蓝+3S+3S=橙；橙+橙/金+幸运=金色神外套；外套+1S+1S=同阶转换）
+  // 7. 纯正《小小忍者》1 外套三阶合成规则（灰27 -> 蓝35 -> 橙42）
   if (outfits.length >= 1) {
-    const mainOut = [...outfits].sort((a, b) => b.synthValue - a.synthValue)[0];
+    const mainOut = mainSlot.kind === 'outfit' ? mainSlot : [...outfits].sort((a, b) => b.synthValue - a.synthValue)[0];
     const others = items.filter((i) => i !== mainOut);
     const minOtherVal = Math.min(others[0].synthValue, others[1].synthValue);
 
-    if (mainOut.rarity === 'gray' && minOtherVal >= 30) {
+    if (mainOut.rarity === 'gray' && (minOtherVal >= 30 || hasLuckyGem)) {
       return {
-        recipeTitle: '外套进阶：灰色 → 蓝色外套',
-        resultDesc: '经典配方【灰外套 + 2S + 2S】随机合成一件蓝色中级外套！',
-        successRate: capRate(90),
-        stoneCost: 1200,
+        recipeTitle: '外套进阶：灰色(27) → 蓝色外套(35)',
+        resultDesc: '原版配方【灰外套 + 2S蓝装/大西瓜×2】进阶为蓝色动漫角色外套（鸣人/佐助/一护/卡卡西/露琪亚等）！',
+        successRate: capRate(hasLuckyGem ? 98 : 88),
+        stoneCost: 1100,
         execute: () => {
           const pool = OUTFITS.filter((o) => o.rarity === 'blue');
           return createOutfitItem(pool[Math.floor(Math.random() * pool.length)].id, 0);
@@ -364,12 +388,12 @@ export function getSynthesisPreview(
       };
     }
 
-    if (mainOut.rarity === 'blue' && minOtherVal >= 38) {
+    if (mainOut.rarity === 'blue' && (minOtherVal >= 36 || hasLuckyGem)) {
       return {
-        recipeTitle: '外套进阶：蓝色 → 橙色影级外套',
-        resultDesc: '经典配方【蓝外套 + 3S + 3S】随机合成一件橙色高级外套！',
+        recipeTitle: '外套进阶：蓝色(35) → 橙色顶级外套(42)',
+        resultDesc: '原版配方【蓝外套 + 3S橙装×2】冲击小小忍者1最高品阶【橙色外套】（水门/鼬/我爱罗/冬狮郎/乌尔奇奥拉/蓝染/佩恩等）！',
         successRate: capRate(hasLuckyGem ? 95 : 80),
-        stoneCost: 2800,
+        stoneCost: 2600,
         execute: () => {
           const pool = OUTFITS.filter((o) => o.rarity === 'orange');
           return createOutfitItem(pool[Math.floor(Math.random() * pool.length)].id, 0);
@@ -377,25 +401,14 @@ export function getSynthesisPreview(
       };
     }
 
-    if (mainOut.rarity === 'orange' && (hasLuckyGem || minOtherVal >= 42)) {
-      return {
-        recipeTitle: '神装觉醒：橙色 → 小忍2金色神外套',
-        resultDesc: '觉醒合成【九尾仙人·鸣人 / 牛头一护 / 崩玉蓝染 / 六道佩恩】之一！',
-        successRate: capRate(hasLuckyGem ? 78 : 55),
-        stoneCost: 6500,
-        execute: () => {
-          const pool = OUTFITS.filter((o) => o.rarity === 'gold');
-          return createOutfitItem(pool[Math.floor(Math.random() * pool.length)].id, Math.floor((mainOut.plusLevel ?? 0) / 2));
-        },
-      };
-    }
-
-    // 外套 + 任意两件材料 = 同品质外套随机转换（洗角色，保留强化等级！）
+    // 同阶外套转换（灰+1S×2=灰；蓝+2S×2=蓝；橙+3S/2S×2=橙）并保留 +强化等级
+    const tierLabel =
+      mainOut.rarity === 'orange' ? '橙色高级(42)' : mainOut.rarity === 'blue' ? '蓝色中级(35)' : '灰色初级(27)';
     return {
-      recipeTitle: '同阶外套转换（洗角色保留+等级）',
-      resultDesc: `随机转换为另一件【${mainOut.rarity === 'gold' ? '金色神级' : mainOut.rarity === 'orange' ? '橙色影级' : mainOut.rarity === 'blue' ? '蓝色中级' : '灰色初级'}】外套（保留 +${mainOut.plusLevel ?? 0}）`,
+      recipeTitle: `同阶变身转换（洗${tierLabel}角色）`,
+      resultDesc: `随机转换为另一件【${tierLabel}】动漫人物外套，完整保留当前 +${mainOut.plusLevel ?? 0} 等级！`,
       successRate: capRate(95),
-      stoneCost: 1000,
+      stoneCost: 950,
       execute: () => {
         const pool = OUTFITS.filter((o) => o.rarity === mainOut.rarity && o.id !== mainOut.refId);
         const picked = pool[Math.floor(Math.random() * pool.length)] ?? OUTFITS[0];
@@ -404,51 +417,51 @@ export function getSynthesisPreview(
     };
   }
 
-  // 8. 经典药品合成：饭团 + 1S + 1S = 经验之印；木叶秘药 + 1S + 1S = 蛤蟆仙药
-  if (consumables.some((c) => c.refId === 'onigiri') && equips.length === 2) {
+  // 8. 经典冲级与药品合成：辣椒/饭团 + 任意装备×2 = 经验之印；木叶秘药 + 装备×2 = 妙木山仙药
+  if (consumables.some((c) => c.refId === 'red_chili' || c.refId === 'onigiri') && equips.length === 2) {
     return {
-      recipeTitle: '秘药调配：经验之印',
-      resultDesc: '原版配方【饭团 + 1S + 1S】100% 合成经验之印！',
+      recipeTitle: '速升配方：炼制【经验之印】',
+      resultDesc: '原版冲级秘方【火红辣椒/饭团 + 装备×2】100% 合成经验之印！',
       successRate: 100,
-      stoneCost: 300,
+      stoneCost: 280,
       execute: () => createConsumableItem('exp_seal', 1),
     };
   }
   if (consumables.some((c) => c.refId === 'konoha_potion') && equips.length === 2) {
     return {
-      recipeTitle: '妙木山炼药：蛤蟆仙药',
-      resultDesc: '原版配方【木叶秘药 + 1S + 1S】100% 合成满体力蛤蟆仙药！',
+      recipeTitle: '仙药调配：妙木山仙药',
+      resultDesc: '【木叶秘药 + 装备×2】100% 合成 +100 行动力妙木山仙药！',
       successRate: 100,
-      stoneCost: 600,
+      stoneCost: 520,
       execute: () => createConsumableItem('toad_elixir', 1),
     };
   }
 
-  // 9. 装备升阶（1S+1S+1S=2S, 2S+2S+2S=3S橙装, 3S+3S+3S=4S金装）与通用合成价值公式
+  // 9. 装备升阶（1S×3=2S, 2S×3=3S橙装, 3S×3=4S神铸金装）
   const avgVal = (items[0].synthValue + items[1].synthValue + items[2].synthValue) / 3;
   let targetQuality: EquipQuality = 'blue_1s';
-  let label = '1S精良蓝装';
-  let rate = 85;
+  let label = '精良(1S)蓝装';
+  let rate = 88;
 
   if (avgVal >= 38 || (equips.some((e) => e.quality === 'orange_3s') && hasLuckyGem)) {
     targetQuality = 'gold_4s';
-    label = '4S神铸金装';
-    rate = hasLuckyGem ? 78 : 50;
+    label = '神铸(4S)金装';
+    rate = hasLuckyGem ? 82 : 55;
   } else if (avgVal >= 30) {
     targetQuality = 'orange_3s';
-    label = '3S传说橙装';
-    rate = hasLuckyGem ? 92 : 62;
+    label = '传说(3S)橙装';
+    rate = hasLuckyGem ? 94 : 68;
   } else if (avgVal >= 21) {
     targetQuality = 'blue_2s';
-    label = '2S稀有蓝装';
-    rate = items.some((i) => i.synthValue >= 30) ? 100 : 65;
+    label = '稀有(2S)蓝装';
+    rate = items.some((i) => i.synthValue >= 30) ? 100 : 72;
   }
 
   return {
-    recipeTitle: `装备熔炼合成 → ${label}`,
-    resultDesc: `基于三件物品合成价值（均值 ${Math.round(avgVal)}），锻造当前等级【${label}】`,
+    recipeTitle: `装备三合一锻造 → ${label}`,
+    resultDesc: `基于三件材料价值（均值 ${Math.round(avgVal)}），合成为当前等级【${label}】`,
     successRate: capRate(rate),
-    stoneCost: Math.round(avgVal * 35),
+    stoneCost: Math.round(avgVal * 32),
     execute: (playerLevel: number) => generateEquipment(playerLevel, targetQuality),
   };
 }

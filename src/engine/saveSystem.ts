@@ -7,43 +7,53 @@ import {
 } from '../data/itemsAndPets';
 import { SKILLS } from '../data/skills';
 import { WORLD_ZONES } from '../data/worlds';
-import type { EquipQuality, GameState, InventoryItem, SkillSchool } from '../types/game';
+import type { EquipQuality, GameState, InventoryItem, SkillSchool, VillageId } from '../types/game';
 import { expForNextLevel } from './statsAndSynth';
 
-const SAVE_KEY_PREFIX = 'xxrz_standalone_save_v1_slot_';
-const ACTIVE_SLOT_KEY = 'xxrz_standalone_active_slot';
+const SAVE_KEY_PREFIX = 'xxrz_pn1_save_v3_slot_';
+const ACTIVE_SLOT_KEY = 'xxrz_pn1_active_slot_v3';
 
 export function createInitialGameState(
   slotIndex = 1,
   playerName = '木叶新星',
-  village: GameState['village'] = '火之村'
+  village: VillageId = '火之村'
 ): GameState {
   const starterOutfit = createOutfitItem('naruto_classic', 1);
   const grayOutfit = createOutfitItem('little_jun', 0);
+  const leeOutfit = createOutfitItem('rock_lee', 0);
   const starterPet = createPetItem('riceball_pet', 0);
   const sparePet30 = createPetItem('sunflower_pet', 0);
 
-  const starterWeapon = generateEquipment(1, 'blue_2s', 'weapon');
-  starterWeapon.weaponType = 'sharp';
-  const starterArmor = generateEquipment(1, 'blue_1s', 'armor');
-  const spare1sA = generateEquipment(1, 'blue_1s', 'helm');
-  const spare1sB = generateEquipment(1, 'blue_1s', 'boots');
-  const spare2sA = generateEquipment(1, 'blue_2s', 'bracer');
-  const spare2sB = generateEquipment(1, 'blue_2s', 'cloak');
+  const starterWeapon = generateEquipment(5, 'blue_2s', 'weapon', undefined, { forcedWeaponType: 'sharp' });
+  const starterArmor = generateEquipment(5, 'blue_1s', 'armor');
+  const starterHelm = generateEquipment(5, 'blue_1s', 'helm');
+  const starterRing = generateEquipment(5, 'blue_1s', 'ring');
+  const spare1sA = generateEquipment(5, 'blue_1s', 'boots');
+  const spare2sA = generateEquipment(5, 'blue_2s', 'bracer');
+  const unidMistery = generateEquipment(8, 'orange_3s', 'amulet', undefined, { unidentified: true });
 
   const inventory: InventoryItem[] = [
     starterOutfit,
     grayOutfit,
+    leeOutfit,
     starterPet,
     sparePet30,
     starterWeapon,
     starterArmor,
+    starterHelm,
+    starterRing,
     spare1sA,
-    spare1sB,
     spare2sA,
-    spare2sB,
-    createConsumableItem('anon_card', 2), // Ready to test 30Pet + Card + Card = 100% Vulture!
-    createConsumableItem('onigiri', 3),
+    unidMistery,
+    createConsumableItem('anon_card', 2), // 30宠 + 名片×2 = 100% 食腐秃鹰！
+    createConsumableItem('watermelon', 2), // 经典大西瓜催化物
+    createConsumableItem('red_chili', 1),  // 辣椒 + 装备×2 = 经验之印
+    createConsumableItem('small_hp_potion', 5),
+    createConsumableItem('small_ck_potion', 5),
+    createConsumableItem('healing_capsule', 3),
+    createConsumableItem('onigiri', 4),
+    createConsumableItem('fresh_beer', 2),
+    createConsumableItem('chakra_candy', 2),
     createConsumableItem('enhance_stone', 6),
     createConsumableItem('recast_talisman', 4),
     createConsumableItem('lucky_gem', 1),
@@ -51,6 +61,7 @@ export function createInitialGameState(
     createConsumableItem('icha_page_2', 1),
     createGemItem('gem_str_1', 2),
     createGemItem('gem_agi_1', 2),
+    createGemItem('gem_crit_1', 2),
   ];
 
   const mastery: Record<SkillSchool, number> = {
@@ -67,15 +78,16 @@ export function createInitialGameState(
   };
 
   return {
-    version: 1,
+    version: 3,
     slotIndex,
     playerName,
     village,
     level: 5,
-    exp: 0,
-    stones: 6800,
-    coupons: 260,
-    gold: 120,
+    exp: 35,
+    stones: 8800,
+    coupons: 300,
+    gold: 150,
+    medals: 60, // Enough to immediately smash 小学生彩罐 in Arena!
     staminaPts: 100,
     maxStaminaPts: 100,
     equippedOutfitUid: starterOutfit.uid,
@@ -83,53 +95,49 @@ export function createInitialGameState(
     equippedGear: {
       weapon: starterWeapon.uid,
       armor: starterArmor.uid,
+      helm: starterHelm.uid,
+      ring: starterRing.uid,
     },
     equippedSkills: ['rasengan', 'gale_palm', 'great_strength', 'balsam', 'mud_wall', 'pre_healing'],
     unlockedSkills: SKILLS.map((s) => s.id),
     schoolMasteryLevels: mastery,
     inventory,
-    activeBloodlineId: null,
-    unlockedBloodlines: [],
-    bloodlineLevels: {},
-    equippedBloodsouls: [],
-    zanpakuto: {
-      activeId: 'zangetsu',
-      unlockedIds: ['zangetsu'],
-      spiritLevel: 1,
-      refineStats: [
-        { id: 'z_af_1', stat: 'str', value: 24, locked: false },
-        { id: 'z_af_2', stat: 'agi', value: 22, locked: false },
-        { id: 'z_af_3', stat: 'crit', value: 48, locked: false },
-      ],
-      bankaiLevel: 2,
-      crystals: [
-        { slot: 1, stat: 'maxAtk', value: 32 },
-        { slot: 2, stat: 'str', value: 25 },
-      ],
-    },
-    homestead: {
-      level: 1,
-      treeMaturity: 100,
-      lastHarvestAt: Date.now() - 10 * 60 * 1000,
-      workers: [
-        {
-          id: 'w_init_1',
-          name: '逃课下忍·木叶丸',
-          outfitId: 'little_jun',
-          power: 350,
-          task: 'mine_stones',
-          assignedAt: Date.now(),
-        },
-      ],
-    },
-    currentZoneId: 'angel_outskirts',
+    wardrobe: [],
+    currentZoneId: 'whispering_forest',
     afkStartedAt: null,
     lastSavedAt: Date.now(),
     lasNochesFloor: 0,
+    fauxBodies: 2,
     arenaRank: 13,
-    arenaPoints: 0,
+    arenaPoints: 52, // 小学四年级 (小四)
+    arenaWinStreak: 0,
+    arenaDefeatedIds: [],
+    servants: [
+      {
+        id: 'srv_init_konohamaru',
+        name: '逃课学徒·木叶丸',
+        title: '学前班手下',
+        outfitId: 'little_jun',
+        level: 3,
+        capturedAt: Date.now() - 600_000,
+        lastInteractedAt: 0,
+        mood: '正在替老大擦拭庖丁刃…',
+      },
+    ],
     defeatedBossIds: [],
-    collectedOutfitIds: ['naruto_classic', 'little_jun'],
+    collectedOutfitIds: ['naruto_classic', 'little_jun', 'rock_lee'],
+    questCounters: {
+      monstersDefeated: 0,
+      explorationsCount: 0,
+      cardFlipsCount: 0,
+      jarsSmashed: 0,
+      synthsCount: 0,
+      arenaWins: 0,
+      forgesCount: 0,
+      servantsInteracted: 0,
+    },
+    claimedQuestIds: [],
+    soundEnabled: true,
     battleSpeed: 2,
     gm: {
       enabled: false,
@@ -141,46 +149,82 @@ export function createInitialGameState(
 }
 
 export function getActiveSlotIndex(): number {
-  const raw = localStorage.getItem(ACTIVE_SLOT_KEY);
-  const parsed = raw ? Number(raw) : 1;
-  return [1, 2, 3].includes(parsed) ? parsed : 1;
+  try {
+    const raw = localStorage.getItem(ACTIVE_SLOT_KEY);
+    const parsed = raw ? Number(raw) : 1;
+    return [1, 2, 3].includes(parsed) ? parsed : 1;
+  } catch {
+    return 1;
+  }
 }
 
 export function setActiveSlotIndex(slot: number) {
-  localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+  try {
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+  } catch {
+    // Ignore sandboxed storage restriction
+  }
 }
 
 export function loadSlotSummary(slot: number): { exists: boolean; label: string } {
-  const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slot}`);
-  if (!raw) return { exists: false, label: `存档位 #${slot}（空档位）` };
   try {
+    const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slot}`);
+    if (!raw) return { exists: false, label: `存档位 #${slot}（空白档）` };
     const data = JSON.parse(raw) as GameState;
     return {
       exists: true,
-      label: `存档#${slot}：${data.playerName} (Lv.${data.level} · 虚夜宫${data.lasNochesFloor}层)`,
+      label: `存档#${slot}：${data.playerName} (${data.village} Lv.${data.level} · 虚夜宫${data.lasNochesFloor}层)`,
     };
   } catch {
-    return { exists: false, label: `存档位 #${slot}（数据损坏）` };
+    return { exists: false, label: `存档位 #${slot}（空白档）` };
   }
 }
 
 export function saveGameToLocal(state: GameState) {
-  const updated: GameState = { ...state, lastSavedAt: Date.now() };
-  localStorage.setItem(`${SAVE_KEY_PREFIX}${state.slotIndex}`, JSON.stringify(updated));
-  setActiveSlotIndex(state.slotIndex);
+  try {
+    const updated: GameState = { ...state, lastSavedAt: Date.now() };
+    localStorage.setItem(`${SAVE_KEY_PREFIX}${state.slotIndex}`, JSON.stringify(updated));
+    setActiveSlotIndex(state.slotIndex);
+  } catch {
+    // Ignore sandboxed storage restriction
+  }
 }
 
 export function loadGameFromLocal(slot: number): GameState {
-  const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slot}`);
-  if (!raw) {
-    const fresh = createInitialGameState(slot);
-    saveGameToLocal(fresh);
-    return fresh;
-  }
   try {
-    const parsed = JSON.parse(raw) as GameState;
-    parsed.slotIndex = slot;
-    return parsed;
+    const raw = localStorage.getItem(`${SAVE_KEY_PREFIX}${slot}`);
+    if (!raw) {
+      const fresh = createInitialGameState(slot);
+      saveGameToLocal(fresh);
+      return fresh;
+    }
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    const fallback = createInitialGameState(slot);
+    // Migrate any legacy 'cloak' items/equippedGear seamlessly to 'ring'
+    const migratedInv = Array.isArray(parsed.inventory)
+      ? parsed.inventory.map((it) => (it.slot === 'cloak' ? { ...it, slot: 'ring' as const } : it))
+      : fallback.inventory;
+    const migratedGear = { ...(parsed.equippedGear ?? fallback.equippedGear) };
+    if (migratedGear.cloak && !migratedGear.ring) {
+      migratedGear.ring = migratedGear.cloak;
+    }
+    delete migratedGear.cloak;
+    return {
+      ...fallback,
+      ...parsed,
+      slotIndex: slot,
+      inventory: migratedInv,
+      wardrobe: Array.isArray(parsed.wardrobe) ? parsed.wardrobe : [],
+      fauxBodies: typeof parsed.fauxBodies === 'number' ? parsed.fauxBodies : 2,
+      arenaDefeatedIds: Array.isArray(parsed.arenaDefeatedIds) ? parsed.arenaDefeatedIds : [],
+      equippedGear: migratedGear,
+      questCounters: {
+        ...fallback.questCounters,
+        ...(parsed.questCounters ?? {}),
+      },
+      servants: Array.isArray(parsed.servants) ? parsed.servants : fallback.servants,
+      claimedQuestIds: Array.isArray(parsed.claimedQuestIds) ? parsed.claimedQuestIds : [],
+    };
   } catch {
     return createInitialGameState(slot);
   }
@@ -234,10 +278,9 @@ export function settleAfkRewards(
   const zone = WORLD_ZONES.find((z) => z.id === state.currentZoneId) ?? WORLD_ZONES[0];
   const avgMon = zone.monsters[Math.min(zone.monsters.length - 1, 1)];
 
-  // 1 simulated battle every 12 seconds
   const battles = Math.max(1, Math.floor(cappedSeconds / 12));
-  const expGained = Math.round(battles * avgMon.expReward * 0.75);
-  const stonesGained = Math.round(battles * avgMon.stoneReward * 0.75);
+  const expGained = Math.round(battles * avgMon.expReward * 0.78);
+  const stonesGained = Math.round(battles * avgMon.stoneReward * 0.78);
   const dropCount = Math.min(8, Math.floor(battles / 4));
 
   const newDrops: InventoryItem[] = [];
@@ -265,6 +308,6 @@ export function settleAfkRewards(
     seconds: cappedSeconds,
     expGained,
     stonesGained,
-    itemsCount: newDrops.length,
+    itemsCount: dropCount,
   };
 }
