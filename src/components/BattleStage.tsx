@@ -14,7 +14,12 @@ import {
 } from '../engine/battleEngine';
 import { ChibiAvatar, drawChibiFighterCanvas } from './ChibiAvatar';
 
-interface FloatingPopup {
+interface EffectTarget {
+  targetSide: BattleEvent['targetSide'];
+  targetIndex: number;
+}
+
+interface FloatingPopup extends EffectTarget {
   id: number;
   x: number;
   y: number;
@@ -25,7 +30,7 @@ interface FloatingPopup {
   scale: number;
 }
 
-interface ActiveVfx {
+interface ActiveVfx extends EffectTarget {
   id: number;
   type: BattleVfxType;
   fromX: number;
@@ -156,8 +161,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         anim.visible = snapshot(sess);
         for (const event of events) {
           if (event.type !== 'relay') continue;
-          if (event.targetSide === 'left') anim.leftHitTimer = 0;
-          else anim.rightHitTimer = 0;
+          const side = event.targetSide;
+          const incoming = side === 'left' ? anim.visible.leftIdx : anim.visible.rightIdx;
+          const keep = (cue: EffectTarget) => cue.targetSide !== side || cue.targetIndex === incoming;
+          anim.popups = anim.popups.filter(keep);
+          anim.vfxs = anim.vfxs.filter(keep);
+          anim[`${side}HitTimer`] = 0;
+          anim[`${side}SubLogTimer`] = 0;
+          anim[`${side}Dash`] = 18;
+          anim[`${side}Dodge`] = 9;
+          setBanner(current => current?.side === side ? null : current);
         }
         if (sess.finished && sess.winner && !anim.completedSent) {
           anim.completedSent = true;
@@ -196,6 +209,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       } else {
         anim.pending.push({ due, events: [ev], last });
       }
+      // The engine has already advanced, but the outgoing fighter stays on
+      // screen until the relay frame. Only the entry notice belongs to the reserve.
+      const targetSide = ev.targetSide;
+      const pair = ev.type === 'relay' ? sess : anim.visible;
+      const targetIndex = targetSide === 'left' ? pair.leftIdx : pair.rightIdx;
       const targetX = ev.targetSide === 'left' ? 215 : 645;
       const fromX = ev.actorSide === 'left' ? 215 : 645;
 
@@ -231,6 +249,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       if (ev.vfx && (!missed || projectile)) {
         anim.vfxs.push({
           id: anim.nextId++,
+          targetSide, targetIndex,
           type: ev.vfx,
           fromX,
           toX: targetX,
@@ -244,6 +263,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       anim.popups.push({
         id: anim.nextId++,
+        targetSide, targetIndex,
         x: targetX + ((anim.nextId % 3) - 1) * 22,
         y: 175 - (anim.popups.length % 3) * 20,
         delay,
