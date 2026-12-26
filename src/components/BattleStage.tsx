@@ -37,6 +37,7 @@ interface ActiveVfx extends EffectTarget {
   toX: number;
   y: number;
   age: number;
+  flightFrames: number;
   missed: boolean;
   critical: boolean;
   blocked: boolean;
@@ -226,7 +227,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const pair = ev.type === 'relay' ? sess : anim.visible;
       const targetIndex = targetSide === 'left' ? pair.leftIdx : pair.rightIdx;
       const targetX = ev.targetSide === 'left' ? 215 : 645;
-      const fromX = ev.actorSide === 'left' ? 215 : 645;
+      const actorX = ev.actorSide === 'left' ? 215 : 645;
 
       const hit = ev.type === 'damage';
       const missed = ev.type === 'dodge';
@@ -241,18 +242,24 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }
       const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
       if (ev.vfx && (!missed || projectile)) {
+        // A wind follow-up starts at the preceding contact, from the
+        // attacker's actual position at that point in the dash.
+        const launch = ev.vfx === 'wind' && (hit || missed) ? (delays[index - 1] ?? 0) : 0;
+        const dash = anim[`${ev.actorSide}Dash`];
+        const offset = launch ? dashOffset(dash + launch) : 0;
         anim.vfxs.push({
           id: anim.nextId++,
           targetSide, targetIndex,
           type: ev.vfx,
-          fromX,
+          fromX: actorX + (ev.actorSide === 'left' ? offset : -offset),
           toX: targetX,
           y: 235,
           missed,
           critical: !!ev.isCrit,
           blocked: !!ev.isBlocked,
           // Only travelling attacks need a head start before their contact frame.
-          age: projectile ? 0 : -delay,
+          age: projectile ? -launch : -delay,
+          flightFrames: launch ? Math.max(1, delay - launch) : 13,
         });
       }
 
@@ -366,11 +373,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         });
 
         // 3. Draw Active Jutsu VFX
-        anim.vfxs = anim.vfxs.filter((vfx) => vfx.age < 18);
+        anim.vfxs = anim.vfxs.filter((vfx) => vfx.age < vfx.flightFrames + 5);
         anim.vfxs.forEach((vfx) => {
           if (vfx.age < 0) return;
-          const p = vfx.age / 18;
-          const cx = vfx.fromX + (vfx.toX - vfx.fromX) * Math.min(1, vfx.age / 13);
+          // Keep the five-frame fade and the miss arc for shorter flights.
+          const p = (vfx.age < vfx.flightFrames
+            ? 13 * (vfx.age / vfx.flightFrames)
+            : 13 + vfx.age - vfx.flightFrames) / 18;
+          const cx = vfx.fromX + (vfx.toX - vfx.fromX) * Math.min(1, vfx.age / vfx.flightFrames);
           const cy = vfx.y - 26 - (vfx.missed ? 115 * p * p : 0);
 
           ctx.save();
@@ -389,7 +399,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 17 - i, 0, Math.PI * 2);
               ctx.fill();
             }
-            if (!vfx.missed && vfx.age >= 13) drawImpact(ctx, cx, cy, direction, (vfx.age - 13) / 5, '#ff6228', true);
+            if (!vfx.missed && vfx.age >= vfx.flightFrames) drawImpact(ctx, cx, cy, direction, (vfx.age - vfx.flightFrames) / 5, '#ff6228', true);
             const rad = 18 + Math.sin(p * Math.PI) * 26;
             const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
             g.addColorStop(0, '#fff59d');

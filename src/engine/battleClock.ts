@@ -40,7 +40,10 @@ export function contactFrames(events: readonly { type: string; vfx?: string }[])
     if (type === 'damage' || type === 'dodge') {
       const travel = vfx === 'slash' || vfx === 'taijutsu' ? 7
         : vfx === 'fire' || vfx === 'wind' ? 13 : 0;
-      frame = Math.max(frame, travel);
+      // Wind follow-ups need a visible flight after the triggering hit.
+      // Leave frame 17 for a possible relay, even after a long-range opener.
+      const earliest = vfx === 'wind' ? Math.min(16, frame + 3) : frame;
+      frame = Math.max(frame, travel, earliest);
     }
     if (type === 'relay') frame = 17;
     return frame;

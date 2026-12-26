@@ -183,6 +183,50 @@ try {
     }
   }
   console.log('Fireball and lightning cue order passed in both directions');
+
+  // A follow-up wind blade leaves the actor on primary contact, including
+  // when the primary projectile used most of this tick's travel time.
+  for (const side of ['left', 'right']) {
+    for (const fire of [false, true]) {
+      for (const hit of [true, false]) {
+        const rolls = [...(fire ? [0] : []), 0, 0, .99, .99, 0, hit ? 0 : .99];
+        Math.random = () => rolls.shift() ?? .99;
+        const skills = fire ? ['fireball', 'gale_palm'] : ['gale_palm'];
+        const make = team => ({
+          ...buildEnemyFighter(getLasNochesEnemy(1), team),
+          hp: 50000, maxHp: 50000, chakra: 100, hit: 0, dodge: 0, petId: null,
+          speed: team === side ? 8 : 1, skills: team === side ? skills : [],
+        });
+        let windX, labels;
+        const ctx = new Proxy({
+          ellipse(x, y, rx, ry, angle, start, end) {
+            if (end === 1.8 && this.strokeStyle === 'rgba(77, 208, 225, 0.85)') windX = x;
+          },
+          fillText(text) { labels.push(text); },
+        }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+        BattleStage({ title: 'wind', bgType: 'forest_arena', initialSpeed: 1,
+          leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+        canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+        const launch = fire ? 51 : 45;
+        const contact = fire ? 54 : 51;
+        const target = side === 'left' ? 645 : 215;
+        const origin = target + (side === 'left' ? -1 : 1) * (fire ? 430 : 100);
+        for (let frame = 1; frame <= contact; frame++) {
+          windX = undefined;
+          labels = [];
+          nextFrame(frame * 1000 / 60);
+          const where = [side, fire, hit, frame].join('/');
+          const progress = (frame - launch) / (contact - launch);
+          assert.equal(windX, frame < launch ? undefined : origin + (target - origin) * progress, where);
+          assert.equal(labels.includes('烈风掌追击'), frame >= launch, where);
+          assert.equal(labels.some(t => t.includes('MISS')), !hit && frame === contact, where);
+          assert.equal(labels.filter(t => /-\d+/.test(t)).length,
+            Number(frame >= launch) + Number(hit && frame === contact), where);
+        }
+      }
+    }
+  }
+  console.log('Gale Palm launch and contact passed in both directions');
 } finally {
   Math.random = random;
   await server.close();

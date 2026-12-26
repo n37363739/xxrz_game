@@ -27,6 +27,8 @@ try {
   assert.deepEqual(contactFrames([{ type: 'skill_banner' }, damage('fire'), ko]), [0, 13, 13]);
   assert.deepEqual(contactFrames([damage('taijutsu'), damage('wind'), ko, { type: 'relay' }]),
     [7, 13, 13, 17]);
+  assert.deepEqual(contactFrames([damage('fire'), { type: 'skill_banner' }, damage('wind'), ko, { type: 'relay' }]),
+    [13, 13, 16, 16, 17]);
   assert.deepEqual(contactFrames([damage('thunder'), { type: 'dodge' }]), [0, 0]);
   const { createInitialGameState, migrateClassicSave, saveGameToLocal, loadGameFromLocal } = await load('engine/saveSystem');
   const { openArenaJar } = await load('engine/arenaJar');
