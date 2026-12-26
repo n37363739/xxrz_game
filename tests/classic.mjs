@@ -146,6 +146,29 @@ try {
       }
     }
 
+    // A lethal counter lands before relay. Fireball still bypasses it.
+    for (const skill of [null, 'rasengan', 'fireball']) {
+      const make = team => ({
+        ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, maxChakra: 100, petId: null,
+        speed: team === 'left' ? 8 : 1, skills: team === 'right' ? ['balsam'] : skill ? [skill] : [],
+      });
+      const duel = new LiveBattleSession([{ ...make('left'), hp: 1 }, make('left')], [make('right')]);
+      duel.stepTick();
+      const events = duel.stepTick();
+      if (skill === 'fireball') {
+        assert.ok(!events.some(e => e.skillId === 'balsam'));
+        assert.equal(duel.left.hp, 1);
+        assert.equal(duel.right.cooldowns.balsam, undefined);
+      } else {
+        const contact = skill ? 16 : 13;
+        assert.deepEqual(events.slice(-3).map(e => e.type), ['damage', 'ko', 'relay']);
+        assert.equal(events.at(-3).vfx, 'fire');
+        assert.deepEqual(contactFrames(events).slice(-3), [contact, contact, 17]);
+        assert.equal(duel.left.hp, 5000);
+      }
+    }
+
     // A replacement starts a new pairing. Never continue a combo against the retired fighter.
     Math.random = () => 0;
     for (const side of ['left', 'right']) {

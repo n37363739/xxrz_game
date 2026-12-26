@@ -627,22 +627,33 @@ export class LiveBattleSession {
         isFiveElement: true,
         isFire: true,
       });
-      if (res.hit) {
-        attacker.hp -= res.dmg;
-        this.pushEvent({
-          actorSide: defender.side,
-          targetSide: attacker.side,
-          type: 'skill_banner',
-          skillId: balsam.id,
-          skillName: balsam.name,
-          vfx: 'fire',
-          value: res.dmg,
-          floatingText: `凤仙火反击 -${res.dmg}`,
-          floatingColor: '#ff7043',
-          logText: `🔥 【${defender.name}】受击反喷【凤仙火之花】，灼烧【${attacker.name}】${res.dmg} 点伤害！`,
-        });
-        if (this.checkDeathAndRelay()) return finalDmg;
-      }
+      this.pushEvent({
+        actorSide: defender.side,
+        targetSide: defender.side,
+        type: 'skill_banner',
+        skillId: balsam.id,
+        skillName: balsam.name,
+        floatingText: '凤仙火反击',
+        floatingColor: '#ff7043',
+        logText: `🔥 【${defender.name}】发动【${balsam.name}】反击！`,
+      });
+      // Direct counter damage must not trigger another round of reactions.
+      if (res.hit) attacker.hp -= res.dmg;
+      this.pushEvent({
+        actorSide: defender.side,
+        targetSide: attacker.side,
+        type: res.hit ? 'damage' : 'dodge',
+        vfx: 'fire',
+        value: res.hit ? res.dmg : undefined,
+        isCrit: res.isCrit,
+        isBlocked: res.isBlocked,
+        floatingText: res.hit ? `${res.isCrit ? '暴击! ' : res.isBlocked ? '格挡 ' : ''}-${res.dmg}` : '闪避 MISS!',
+        floatingColor: res.hit ? '#ff7043' : '#80cbc4',
+        logText: res.hit
+          ? `🔥 【${balsam.name}】灼烧【${attacker.name}】${res.dmg} 点生命！`
+          : `💨 【${attacker.name}】闪避了【${balsam.name}】的反击！`,
+      });
+      if (res.hit && this.checkDeathAndRelay()) return finalDmg;
     }
 
     const eightGates = defDamagedSkills.find((s) => s.id === 'eight_gates');

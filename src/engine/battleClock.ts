@@ -38,11 +38,12 @@ export function contactFrames(events: readonly { type: string; vfx?: string }[])
   let frame = 0;
   return events.map(({ type, vfx }) => {
     if (type === 'damage' || type === 'dodge') {
+      const projectile = vfx === 'fire' || vfx === 'wind';
       const travel = vfx === 'slash' || vfx === 'taijutsu' ? 7
-        : vfx === 'fire' || vfx === 'wind' ? 13 : 0;
-      // Wind follow-ups need a visible flight after the triggering hit.
+        : projectile ? 13 : 0;
+      // Counters and follow-ups need a visible flight after the triggering hit.
       // Leave frame 17 for a possible relay, even after a long-range opener.
-      const earliest = vfx === 'wind' ? Math.min(16, frame + 3) : frame;
+      const earliest = projectile ? Math.min(16, frame + 3) : frame;
       frame = Math.max(frame, travel, earliest);
     }
     if (type === 'relay') frame = 17;

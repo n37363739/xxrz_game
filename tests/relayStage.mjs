@@ -257,6 +257,48 @@ try {
     }
   }
   console.log('Mud Wall mitigation and reflection cues passed');
+
+  const { dashOffset } = await server.ssrLoadModule('/src/engine/battleClock.ts');
+  // Balsam starts when the defender takes the slash, then reaches the
+  // retreating attacker six frames later. A miss travels but cannot shake.
+  for (const side of ['left', 'right']) {
+    for (const hit of [true, false]) {
+      const rolls = [0, 0, .99, .99, 0, hit ? 0 : .99];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, hit: 0, dodge: 0, petId: null,
+        speed: team === side ? 8 : 1, skills: team === side ? [] : ['balsam'],
+      });
+      let fireX, labels;
+      const ctx = new Proxy({
+        createRadialGradient(x, y, radius) {
+          if (radius === 4) fireX = x;
+          return { addColorStop() {} };
+        },
+        fillText(text) { labels.push(text); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'counter', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      const from = side === 'left' ? 645 : 215;
+      const to = 860 - from + (side === 'left' ? 1 : -1) * dashOffset(13);
+      for (let frame = 1; frame <= 51; frame++) {
+        globalThis.stageHooks.hits = [];
+        fireX = undefined;
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        const where = [side, hit, frame].join('/');
+        assert.equal(fireX, frame < 45 ? undefined : from + (to - from) * ((frame - 45) / 6), where);
+        assert.equal(labels.some(t => t.includes('凤仙火')), frame >= 45, where);
+        assert.equal(labels.filter(t => /-\d+/.test(t)).length,
+          Number(frame >= 45) + Number(hit && frame === 51), where);
+        assert.equal(labels.some(t => t.includes('MISS')), !hit && frame === 51, where);
+        assert.equal(globalThis.stageHooks.hits.includes(side), hit && frame === 51, where);
+      }
+    }
+  }
+  console.log('Balsam counter hit and dodge passed in both directions');
 } finally {
   Math.random = random;
   await server.close();

@@ -226,7 +226,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const targetSide = ev.targetSide;
       const pair = ev.type === 'relay' ? sess : anim.visible;
       const targetIndex = targetSide === 'left' ? pair.leftIdx : pair.rightIdx;
-      const targetX = ev.targetSide === 'left' ? 215 : 645;
+      const targetBase = targetSide === 'left' ? 215 : 645;
+      // Counter fire can land while the attacker is still returning home.
+      const retreat = ev.vfx === 'fire' && ev.actorSide !== targetSide
+        ? dashOffset(anim[`${targetSide}Dash`] + delay) : 0;
+      const targetX = targetBase + (targetSide === 'left' ? retreat : -retreat);
       const actorX = ev.actorSide === 'left' ? 215 : 645;
 
       const hit = ev.type === 'damage';
@@ -242,9 +246,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }
       const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
       if (ev.vfx && (!missed || projectile)) {
-        // A wind follow-up starts at the preceding contact, from the
+        // A counter or follow-up starts at the preceding contact, from the
         // attacker's actual position at that point in the dash.
-        const launch = ev.vfx === 'wind' && (hit || missed) ? (delays[index - 1] ?? 0) : 0;
+        const launch = projectile && (hit || missed) ? (delays[index - 1] ?? 0) : 0;
         const dash = anim[`${ev.actorSide}Dash`];
         const offset = launch ? dashOffset(dash + launch) : 0;
         anim.vfxs.push({
@@ -259,7 +263,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           blocked: !!ev.isBlocked,
           // Only travelling attacks need a head start before their contact frame.
           age: projectile ? -launch : -delay,
-          flightFrames: launch ? Math.max(1, delay - launch) : 13,
+          flightFrames: launch ? delay - launch : 13,
         });
       }
 
@@ -380,7 +384,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           const p = (vfx.age < vfx.flightFrames
             ? 13 * (vfx.age / vfx.flightFrames)
             : 13 + vfx.age - vfx.flightFrames) / 18;
-          const cx = vfx.fromX + (vfx.toX - vfx.fromX) * Math.min(1, vfx.age / vfx.flightFrames);
+          // At the last pre-relay frame there may only be room for impact.
+          const cx = vfx.age >= vfx.flightFrames ? vfx.toX
+            : vfx.fromX + (vfx.toX - vfx.fromX) * (vfx.age / vfx.flightFrames);
           const cy = vfx.y - 26 - (vfx.missed ? 115 * p * p : 0);
 
           ctx.save();
