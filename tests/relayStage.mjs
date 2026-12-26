@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
-let nextFrame, canvasRef, banner;
+let nextFrame, canvasRef, banner, hud;
 globalThis.window = { requestAnimationFrame(fn) { nextFrame = fn; } };
 globalThis.Image = class { complete = true; naturalWidth = 100; };
 globalThis.stageHooks = {
@@ -19,6 +19,7 @@ globalThis.stageHooks = {
     return [value, update => {
       value = typeof update === 'function' ? update(value) : update;
       if (initial === null) banner = value;
+      if (value?.left && value?.right) hud = value;
     }];
   },
 };
@@ -303,6 +304,31 @@ try {
     }
   }
   console.log('Balsam and Windstorm counter cues passed in both directions');
+
+  // Recovery before a melee attack must reach the HUD before the slash.
+  Math.random = () => 0;
+  const makeHealer = side => ({
+    ...buildEnemyFighter(getLasNochesEnemy(1), side),
+    hp: side === 'left' ? 997 : 1000, maxHp: 1000, chakra: 100, petId: null,
+    speed: side === 'left' ? 8 : 1, skills: side === 'left' ? ['tailed_beast_heart'] : [],
+  });
+  let labels;
+  const ctx = new Proxy({
+    fillText(text) { labels.push(text); },
+  }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+  BattleStage({ title: 'heal', bgType: 'forest_arena', initialSpeed: 1,
+    leftTeam: [makeHealer('left')], rightTeam: [makeHealer('right')], onComplete: () => assert.fail('early finish') });
+  canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+  for (let frame = 1; frame <= 45; frame++) {
+    labels = [];
+    nextFrame(frame * 1000 / 60);
+    if (frame < 37) continue;
+    assert.equal(hud.left.hp, frame < 38 ? 997 : 1000);
+    assert.equal(labels.includes('尾兽之心 +3'), frame >= 38);
+    assert.equal(hud.right.hp < 1000, frame >= 45);
+    if (frame >= 38) assert.match(banner.text, /尾兽之心/);
+  }
+  console.log('Recovery popup and HUD timing passed');
 } finally {
   Math.random = random;
   await server.close();

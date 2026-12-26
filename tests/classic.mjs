@@ -108,6 +108,47 @@ try {
       }
     }
 
+    // Capped recovery must report actual HP gained, including a full-health
+    // proc that can still cleanse or restore chakra.
+    Math.random = () => 0;
+    for (const side of ['left', 'right']) {
+      for (const source of ['assassinate', 'tailed_beast_heart', 'riceball_pet', 'sunflower_pet', 'katsuyu_pet', 'pre_healing']) {
+        const reactive = source === 'pre_healing';
+        const pet = source.endsWith('_pet');
+        for (const hp of reactive ? [870, 500] : [1000, 997, 500]) {
+          const make = team => ({
+            ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+            hp: team === side ? hp : 5000, maxHp: team === side ? 1000 : 5000,
+            chakra: 100, maxChakra: 200, infiniteChakra: false, minAtk: 70, maxAtk: 70,
+            speed: (team === side) !== reactive ? 8 : 1,
+            skills: team === side && !pet ? [source] : [],
+            petId: team === side && pet ? source : null,
+          });
+          const duel = new LiveBattleSession([make('left')], [make('right')]);
+          duel.stepTick();
+          if (source === 'sunflower_pet') duel[side].status.drunkTurns = 3;
+          const events = duel.stepTick();
+          const heal = events.find(e => e.type === 'heal' || e.skillId === source && e.value !== undefined);
+          const before = reactive ? events.find(e => e.type === 'damage')[side + 'Hp'] : hp;
+          const gained = duel[side].hp - before;
+          const where = [side, source, hp].join('/');
+          if (hp === 997 || hp === 870) assert.equal(duel[side].hp, 1000, where);
+          if (hp === 500) assert.ok(gained > 0, where);
+          if (source === 'tailed_beast_heart') assert.equal(duel[side].chakra, 100, where);
+          assert.equal(heal.value, gained, where);
+          assert.equal(heal[side + 'Hp'], before + gained, where);
+          if (gained) {
+            assert.ok(heal.floatingText.includes('+' + gained), where);
+            assert.ok(heal.logText.includes(' ' + gained + ' '), where);
+          } else {
+            assert.doesNotMatch(heal.floatingText, /\+\d+/, where);
+            assert.match(heal.logText, /已满/, where);
+          }
+          if (source === 'sunflower_pet') assert.equal(duel[side].status.drunkTurns, 0);
+        }
+      }
+    }
+
     // Mud Wall protects the defender at contact. Only actual HP loss
     // should trigger a reflected damage popup on the attacker.
     Math.random = () => 0;

@@ -240,6 +240,13 @@ function canCastSkill(actor: BattleFighter, skill: SkillDef): boolean {
   return Math.random() * 100 <= Math.min(100, chance);
 }
 
+// Report only the HP that fits, without suppressing other effects at full HP.
+function restoreHp(fighter: BattleFighter, amount: number) {
+  const before = fighter.hp;
+  fighter.hp = Math.min(fighter.maxHp, before + Math.round(amount));
+  return fighter.hp - before;
+}
+
 function spendSkillCost(actor: BattleFighter, skill: SkillDef) {
   const costMult = actor.status.doubleChakraTurns > 0 ? 2 : 1;
   if (!actor.infiniteChakra) {
@@ -688,8 +695,7 @@ export class LiveBattleSession {
     const preHeal = defDamagedSkills.find((s) => s.id === 'pre_healing');
     if (preHeal && defender.hp < defender.maxHp * 0.82 && canCastSkill(defender, preHeal)) {
       spendSkillCost(defender, preHeal);
-      const healAmt = Math.round(defender.maxHp * 0.22);
-      defender.hp = Math.min(defender.maxHp, defender.hp + healAmt);
+      const healAmt = restoreHp(defender, defender.maxHp * 0.22);
       defender.status.drunkTurns = 0;
       defender.status.poisonTurns = 0;
       defender.status.mirageTurns = 0;
@@ -698,7 +704,7 @@ export class LiveBattleSession {
       this.pushEvent({
         actorSide: defender.side,
         targetSide: defender.side,
-        type: 'skill_banner',
+        type: 'heal',
         skillId: preHeal.id,
         skillName: preHeal.name,
         vfx: 'heal',
@@ -971,20 +977,19 @@ export class LiveBattleSession {
         actor.status.poisonTurns = 0;
         actor.status.paralyzeTurns = 0;
         actor.status.blindTurns = 0;
-        const h = Math.round(actor.maxHp * 0.08);
-        actor.hp = Math.min(actor.maxHp, actor.hp + h);
+        const h = restoreHp(actor, actor.maxHp * 0.08);
         actor.chakra = Math.min(actor.maxChakra, actor.chakra + Math.round(actor.maxChakra * 0.08));
         this.pushEvent({
           actorSide: actor.side,
           targetSide: actor.side,
-          type: 'skill_banner',
+          type: 'heal',
           skillId: sk.id,
           skillName: sk.name,
           vfx: 'seal',
           value: h,
-          floatingText: `尾兽之心 +${h}`,
+          floatingText: h ? `尾兽之心 +${h}` : '尾兽之心 · 生命已满',
           floatingColor: '#ffb74d',
-          logText: `🦊 【${actor.name}】激发【尾兽之心】，驱散异常并恢复体力查克拉！`,
+          logText: `🦊 【${actor.name}】激发【尾兽之心】，驱散异常并补充查克拉，${h ? `恢复 ${h} 点生命` : '生命已满'}！`,
         });
       } else if (sk.id === 'bloodboil') {
         actor.status.bloodboilTurns = 3;
@@ -1150,17 +1155,17 @@ export class LiveBattleSession {
           } else if (chosenActive.id === 'great_strength' && dealt > 0) {
             defender.atb = Math.max(0, defender.atb - 25);
           } else if (chosenActive.id === 'assassinate' && dealt > 0) {
-            const vamp = Math.round(dealt * 0.45);
-            actor.hp = Math.min(actor.maxHp, actor.hp + vamp);
+            const vamp = restoreHp(actor, dealt * 0.45);
+            const noDrain = actor.hp === actor.maxHp ? '生命已满' : '未吸取生命';
             this.pushEvent({
               actorSide: actor.side,
               targetSide: actor.side,
               type: 'heal',
               vfx: 'heal',
               value: vamp,
-              floatingText: `暗杀吸血 +${vamp}`,
+              floatingText: vamp ? `暗杀吸血 +${vamp}` : `暗杀术 · ${noDrain}`,
               floatingColor: '#69f0ae',
-              logText: `🩸 【${actor.name}】通过【暗杀术】汲取了 ${vamp} 点生命！`,
+              logText: `🩸 【${actor.name}】发动【暗杀术】，${vamp ? `汲取了 ${vamp} 点生命` : noDrain}！`,
             });
           } else if (chosenActive.id === 'eight_trigrams' && dealt > 0) {
             const burn = Math.round(defender.maxChakra * 0.18);
@@ -1322,8 +1327,7 @@ export class LiveBattleSession {
       const pet = PET_MAP[actor.petId];
       if (pet && Math.random() * 100 <= pet.aidTriggerChance) {
         if (pet.aidEffect === 'heal' || pet.aidEffect === 'shield' || pet.aidEffect === 'dispell') {
-          const h = Math.round(actor.maxHp * (pet.aidEffect === 'shield' ? 0.15 : 0.09));
-          actor.hp = Math.min(actor.maxHp, actor.hp + h);
+          const h = restoreHp(actor, actor.maxHp * (pet.aidEffect === 'shield' ? 0.15 : 0.09));
           if (pet.aidEffect === 'dispell') {
             actor.status.poisonTurns = 0;
             actor.status.drunkTurns = 0;
@@ -1334,9 +1338,9 @@ export class LiveBattleSession {
             type: 'heal',
             vfx: 'pet',
             value: h,
-            floatingText: `${pet.emoji}${pet.aidSkillName} +${h}`,
+            floatingText: `${pet.emoji}${pet.aidSkillName}${h ? ` +${h}` : ' · 生命已满'}`,
             floatingColor: '#a5d6a7',
-            logText: `${pet.emoji} 灵宠【${pet.name}】发动【${pet.aidSkillName}】，为主人恢复 ${h} 生命！`,
+            logText: `${pet.emoji} 灵宠【${pet.name}】发动【${pet.aidSkillName}】，${h ? `为主人恢复 ${h} 点生命` : '主人生命已满'}！`,
           });
         } else {
           const mult = pet.rarity === 'orange' ? 1.3 : 0.9;

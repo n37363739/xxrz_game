@@ -160,7 +160,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
         if (event.type === 'damage') anim[`${event.targetSide}HitTimer`] = 12;
-        if (event.type === 'skill_banner' && event.skillName) {
+        if ((event.type === 'skill_banner' || event.type === 'heal') && event.skillName) {
           const side = event.actorSide;
           anim.bannerFrames = 52;
           setBanner({ side, text: `${anim.visible[side].name} · ${event.skillName}！` });
