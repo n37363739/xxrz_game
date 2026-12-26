@@ -146,26 +146,49 @@ try {
       }
     }
 
-    // A lethal counter lands before relay. Fireball still bypasses it.
-    for (const skill of [null, 'rasengan', 'fireball']) {
-      const make = team => ({
-        ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+    // The counter banner still shows pre-reflection HP. Windstorm and Balsam
+    // may both activate, but each must deduct HP only at its own contact.
+    {
+      const make = side => ({
+        ...buildEnemyFighter(world.getLasNochesEnemy(1), side),
         hp: 5000, maxHp: 5000, chakra: 100, maxChakra: 100, petId: null,
-        speed: team === 'left' ? 8 : 1, skills: team === 'right' ? ['balsam'] : skill ? [skill] : [],
+        minAtk: 100, maxAtk: 100, speed: side === 'left' ? 8 : 1,
+        skills: side === 'left' ? [] : ['windstorm_array', 'balsam'],
       });
-      const duel = new LiveBattleSession([{ ...make('left'), hp: 1 }, make('left')], [make('right')]);
+      const duel = new LiveBattleSession([make('left')], [make('right')]);
       duel.stepTick();
       const events = duel.stepTick();
-      if (skill === 'fireball') {
-        assert.ok(!events.some(e => e.skillId === 'balsam'));
-        assert.equal(duel.left.hp, 1);
-        assert.equal(duel.right.cooldowns.balsam, undefined);
-      } else {
-        const contact = skill ? 16 : 13;
-        assert.deepEqual(events.slice(-3).map(e => e.type), ['damage', 'ko', 'relay']);
-        assert.equal(events.at(-3).vfx, 'fire');
-        assert.deepEqual(contactFrames(events).slice(-3), [contact, contact, 17]);
-        assert.equal(duel.left.hp, 5000);
+      const [slash, cast, wind, fireCast, fire] = events;
+      assert.deepEqual(contactFrames(events), [7, 7, 13, 13, 16]);
+      assert.equal(cast.leftHp, 5000);
+      assert.equal(wind.value, Math.round(slash.value * 0.75 + 45));
+      assert.equal(wind.leftHp, 5000 - wind.value);
+      assert.equal(fireCast.leftHp, wind.leftHp);
+      assert.equal(duel.left.hp, wind.leftHp - fire.value);
+    }
+
+    // A lethal counter lands before relay. Fireball still bypasses it.
+    for (const [counter, effect] of [['balsam', 'fire'], ['windstorm_array', 'wind']]) {
+      for (const skill of [null, 'rasengan', 'fireball']) {
+        const make = team => ({
+          ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+          hp: 5000, maxHp: 5000, chakra: 100, maxChakra: 100, petId: null,
+          speed: team === 'left' ? 8 : 1, skills: team === 'right' ? [counter] : skill ? [skill] : [],
+        });
+        const duel = new LiveBattleSession([{ ...make('left'), hp: 1 }, make('left')], [make('right')]);
+        duel.stepTick();
+        const events = duel.stepTick();
+        if (skill === 'fireball') {
+          assert.ok(!events.some(e => e.skillId === counter));
+          assert.equal(duel.left.hp, 1);
+          assert.equal(duel.right.cooldowns[counter], undefined);
+        } else {
+          const contact = skill ? 16 : 13;
+          assert.deepEqual(events.slice(-3).map(e => e.type), ['damage', 'ko', 'relay']);
+          assert.equal(events.at(-3).vfx, effect);
+          assert.deepEqual(contactFrames(events).slice(-3), [contact, contact, 17]);
+          assert.equal(duel.left.hp, 5000);
+        }
       }
     }
 

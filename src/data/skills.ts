@@ -328,7 +328,7 @@ export const SKILLS: SkillDef[] = [
     procChance: 40,
     chakraCost: 30,
     cooldown: 2,
-    desc: '受伤害时卷起狂暴风沙反弹给攻击者：反弹本次所受伤害的 75% + 自身攻击50%（反伤罐子流灵魂神技）。',
+    desc: '受击时卷起风沙反击，伤害为本次所受伤害的 75% 加上自身最低攻击力的 45%。',
     effectTag: '强力反伤',
     iconColor: '#2fb37c',
     iconSymbol: '沙',

@@ -604,18 +604,28 @@ export class LiveBattleSession {
     if (!options?.noReflect && windstorm && canCastSkill(defender, windstorm)) {
       spendSkillCost(defender, windstorm);
       const rebound = Math.round(finalDmg * 0.75 + defender.minAtk * 0.45);
+      this.pushEvent({
+        actorSide: defender.side,
+        targetSide: defender.side,
+        type: 'skill_banner',
+        skillId: windstorm.id,
+        skillName: windstorm.name,
+        floatingText: windstorm.name,
+        floatingColor: '#ffd486',
+        logText: `🌪️ 【${defender.name}】发动【${windstorm.name}】反击！`,
+      });
+      // Direct reflection cannot trigger a second round of defensive skills.
       attacker.hp -= rebound;
       this.pushEvent({
         actorSide: defender.side,
         targetSide: attacker.side,
-        type: 'skill_banner',
+        type: 'damage',
         skillId: windstorm.id,
-        skillName: windstorm.name,
         vfx: 'wind',
         value: rebound,
-        floatingText: `风沙反伤 -${rebound}!`,
-        floatingColor: '#4dd0e1',
-        logText: `🌪️ 【${defender.name}】卷起【风沙阵】将伤害加倍奉还，反弹【${attacker.name}】${rebound} 点伤害！`,
+        floatingText: `反伤 -${rebound}`,
+        floatingColor: '#ffb853',
+        logText: `🌪️ 【${windstorm.name}】对【${attacker.name}】造成 ${rebound} 点反伤！`,
       });
       if (this.checkDeathAndRelay()) return finalDmg;
     }

@@ -259,22 +259,26 @@ try {
   console.log('Mud Wall mitigation and reflection cues passed');
 
   const { dashOffset } = await server.ssrLoadModule('/src/engine/battleClock.ts');
-  // Balsam starts when the defender takes the slash, then reaches the
+  // A counter starts when the defender takes the slash, then reaches the
   // retreating attacker six frames later. A miss travels but cannot shake.
   for (const side of ['left', 'right']) {
-    for (const hit of [true, false]) {
+    for (const [counter, hit] of [['balsam', true], ['balsam', false], ['windstorm_array', true]]) {
+      const wind = counter === 'windstorm_array';
       const rolls = [0, 0, .99, .99, 0, hit ? 0 : .99];
       Math.random = () => rolls.shift() ?? .99;
       const make = team => ({
         ...buildEnemyFighter(getLasNochesEnemy(1), team),
         hp: 5000, maxHp: 5000, chakra: 100, hit: 0, dodge: 0, petId: null,
-        speed: team === side ? 8 : 1, skills: team === side ? [] : ['balsam'],
+        speed: team === side ? 8 : 1, skills: team === side ? [] : [counter],
       });
-      let fireX, labels;
+      let projectileX, labels;
       const ctx = new Proxy({
         createRadialGradient(x, y, radius) {
-          if (radius === 4) fireX = x;
+          if (!wind && radius === 4) projectileX = x;
           return { addColorStop() {} };
+        },
+        ellipse(x, y, rx, ry, angle, start, end) {
+          if (wind && end === 1.8 && this.strokeStyle === '#ffc66a') projectileX = x;
         },
         fillText(text) { labels.push(text); },
       }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
@@ -285,12 +289,12 @@ try {
       const to = 860 - from + (side === 'left' ? 1 : -1) * dashOffset(13);
       for (let frame = 1; frame <= 51; frame++) {
         globalThis.stageHooks.hits = [];
-        fireX = undefined;
+        projectileX = undefined;
         labels = [];
         nextFrame(frame * 1000 / 60);
-        const where = [side, hit, frame].join('/');
-        assert.equal(fireX, frame < 45 ? undefined : from + (to - from) * ((frame - 45) / 6), where);
-        assert.equal(labels.some(t => t.includes('凤仙火')), frame >= 45, where);
+        const where = [side, counter, hit, frame].join('/');
+        assert.equal(projectileX, frame < 45 ? undefined : from + (to - from) * ((frame - 45) / 6), where);
+        assert.equal(labels.some(t => t.includes(wind ? '风沙阵' : '凤仙火')), frame >= 45, where);
         assert.equal(labels.filter(t => /-\d+/.test(t)).length,
           Number(frame >= 45) + Number(hit && frame === 51), where);
         assert.equal(labels.some(t => t.includes('MISS')), !hit && frame === 51, where);
@@ -298,7 +302,7 @@ try {
       }
     }
   }
-  console.log('Balsam counter hit and dodge passed in both directions');
+  console.log('Balsam and Windstorm counter cues passed in both directions');
 } finally {
   Math.random = random;
   await server.close();

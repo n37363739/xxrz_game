@@ -33,6 +33,7 @@ interface FloatingPopup extends EffectTarget {
 interface ActiveVfx extends EffectTarget {
   id: number;
   type: BattleVfxType;
+  skillId?: BattleEvent['skillId'];
   fromX: number;
   toX: number;
   y: number;
@@ -227,8 +228,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const pair = ev.type === 'relay' ? sess : anim.visible;
       const targetIndex = targetSide === 'left' ? pair.leftIdx : pair.rightIdx;
       const targetBase = targetSide === 'left' ? 215 : 645;
-      // Counter fire can land while the attacker is still returning home.
-      const retreat = ev.vfx === 'fire' && ev.actorSide !== targetSide
+      // Both counter projectiles can catch the attacker during recovery.
+      const retreat = (ev.vfx === 'fire' || ev.skillId === 'windstorm_array') && ev.actorSide !== targetSide
         ? dashOffset(anim[`${targetSide}Dash`] + delay) : 0;
       const targetX = targetBase + (targetSide === 'left' ? retreat : -retreat);
       const actorX = ev.actorSide === 'left' ? 215 : 645;
@@ -255,6 +256,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           id: anim.nextId++,
           targetSide, targetIndex,
           type: ev.vfx,
+          skillId: ev.skillId,
           fromX: actorX + (ev.actorSide === 'left' ? offset : -offset),
           toX: targetX,
           y: 235,
@@ -427,7 +429,18 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.lineTo(vfx.toX + 4, cy + 20);
             ctx.stroke();
           } else if (vfx.type === 'wind') {
-            ctx.strokeStyle = 'rgba(77, 208, 225, 0.85)';
+            const sand = vfx.skillId === 'windstorm_array';
+            if (sand) {
+              // Frame-based orbits stay fixed while paused.
+              for (let i = 0; i < 20; i++) {
+                const angle = i * 2.4 + p * 14;
+                const radius = 9 + (i * 7) % 31;
+                ctx.fillStyle = i % 2 ? '#ffe09c' : '#d89039';
+                ctx.fillRect(cx + direction * Math.cos(angle) * radius,
+                  cy + Math.sin(angle) * radius * 0.8, 3 + i % 4, 2 + i % 3);
+              }
+            }
+            ctx.strokeStyle = sand ? '#ffc66a' : 'rgba(77, 208, 225, 0.85)';
             ctx.lineWidth = 4;
             ctx.beginPath();
             for (let i = 0; i < 3; i++) {
