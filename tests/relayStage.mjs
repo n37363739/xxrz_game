@@ -227,6 +227,36 @@ try {
     }
   }
   console.log('Gale Palm launch and contact passed in both directions');
+
+  // Immunity must suppress both the reflected popup and the attacker's shake.
+  for (const fire of [false, true]) {
+    Math.random = () => 0;
+    const make = side => ({
+      ...buildEnemyFighter(getLasNochesEnemy(1), side),
+      hp: side === 'left' ? 3 : 5000, maxHp: 5000, chakra: 100, petId: null,
+      speed: side === 'left' ? 8 : 1, minAtk: 500, maxAtk: 500,
+      skills: side === 'right' ? ['mud_wall'] : fire ? ['fireball'] : [],
+    });
+    let labels;
+    const ctx = new Proxy({
+      fillText(text, x) { labels.push({ text, x }); },
+    }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+    BattleStage({ title: 'wall', bgType: 'forest_arena', initialSpeed: 1,
+      leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+    canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+    const contact = fire ? 51 : 45;
+    for (let frame = 1; frame <= contact; frame++) {
+      labels = [];
+      globalThis.stageHooks.hits = [];
+      nextFrame(frame * 1000 / 60);
+      const reflected = !fire && frame === contact;
+      assert.equal(labels.some(p => p.text.includes('土流壁') && p.x > 430), frame === contact);
+      assert.deepEqual(labels.filter(p => p.text.includes('反震')).map(p => p.text), reflected ? ['反震 -2'] : []);
+      assert.equal(globalThis.stageHooks.hits.includes('left'), reflected);
+      assert.equal(globalThis.stageHooks.hits.includes('right'), frame === contact);
+    }
+  }
+  console.log('Mud Wall mitigation and reflection cues passed');
 } finally {
   Math.random = random;
   await server.close();

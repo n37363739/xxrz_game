@@ -108,6 +108,44 @@ try {
       }
     }
 
+    // Mud Wall protects the defender at contact. Only actual HP loss
+    // should trigger a reflected damage popup on the attacker.
+    Math.random = () => 0;
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      for (const [fire, hp] of [[true, 5000], [false, 5000], [false, 3], [false, 1]]) {
+        const make = team => ({
+          ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+          hp: team === side ? hp : 5000, maxHp: 5000, chakra: 100, petId: null,
+          speed: team === side ? 8 : 1, minAtk: 500, maxAtk: 500,
+          skills: team === other ? ['mud_wall'] : fire ? ['fireball'] : [],
+        });
+        const duel = new LiveBattleSession([make('left')], [make('right')]);
+        duel.stepTick();
+        const events = duel.stepTick();
+        const wall = events.find(e => e.skillId === 'mud_wall' && e.type === 'skill_banner');
+        const loss = hp - duel[side].hp;
+        const reflected = events.filter(e => e.type === 'damage' && e.targetSide === side);
+        const where = side + ' fire=' + fire + ' hp=' + hp;
+        assert.equal(wall.targetSide, other, where);
+        assert.doesNotMatch(wall.floatingText, /-\d+/, where);
+        assert.equal(contactFrames(events)[events.indexOf(wall)], fire ? 13 : 7, where);
+        assert.ok(duel[other].hp < 5000, where);
+        if (fire || hp === 1) {
+          assert.equal(loss, 0, where);
+          assert.deepEqual(reflected, [], where);
+          assert.ok(!events.some(e => e.logText.includes('反震')), where);
+        } else {
+          assert.ok(hp === 3 ? loss === 2 : loss > 2, where);
+          assert.deepEqual(reflected.map(e => e.value), [loss], where);
+          assert.ok(reflected[0].logText.includes(' ' + loss + ' 点反震'), where);
+          assert.equal(reflected[0].floatingText, '反震 -' + loss, where);
+          assert.equal(reflected[0][side + 'Hp'], hp - loss, where);
+          assert.equal(contactFrames(events)[events.indexOf(reflected[0])], 7, where);
+        }
+      }
+    }
+
     // A replacement starts a new pairing. Never continue a combo against the retired fighter.
     Math.random = () => 0;
     for (const side of ['left', 'right']) {

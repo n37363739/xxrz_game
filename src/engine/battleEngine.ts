@@ -499,25 +499,14 @@ export class LiveBattleSession {
 
     // 2) Mud Wall (65% damage reduction + reflect)
     const mudWall = defDamagedSkills.find((s) => s.id === 'mud_wall');
-    if (mudWall && canCastSkill(defender, mudWall)) {
+    const wallActive = mudWall && canCastSkill(defender, mudWall);
+    let reflected = 0;
+    if (wallActive) {
       spendSkillCost(defender, mudWall);
       const mitigated = Math.round(finalDmg * 0.65);
       finalDmg = Math.max(1, finalDmg - mitigated);
-      const reflect = Math.round(mitigated * 0.5);
-      this.pushEvent({
-        actorSide: defender.side,
-        targetSide: attacker.side,
-        type: 'skill_banner',
-        skillId: mudWall.id,
-        skillName: mudWall.name,
-        vfx: 'earth',
-        value: reflect,
-        floatingText: `土流壁 减伤&反震-${reflect}`,
-        floatingColor: '#d4a359',
-        logText: `🧱 【${defender.name}】升起【土流壁】抵消65%伤害，并反震【${attacker.name}】${reflect}点伤害！`,
-      });
       if (!options?.noReflect) {
-        attacker.hp = Math.max(1, attacker.hp - reflect);
+        reflected = Math.min(Math.max(0, attacker.hp - 1), Math.round(mitigated * 0.5));
       }
     }
 
@@ -550,6 +539,34 @@ export class LiveBattleSession {
       floatingColor: options?.isCrit ? '#ffca28' : '#ff6e6e',
       logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害！`,
     });
+
+    // Queue the wall after the hit so both use the same contact frame.
+    if (wallActive) {
+      this.pushEvent({
+        actorSide: defender.side,
+        targetSide: defender.side,
+        type: 'skill_banner',
+        skillId: mudWall.id,
+        skillName: mudWall.name,
+        vfx: 'earth',
+        floatingText: '土流壁 减伤',
+        floatingColor: '#d4a359',
+        logText: `🧱 【${defender.name}】用【土流壁】抵消了 ${rawDmg - finalDmg} 点伤害！`,
+      });
+      if (reflected > 0) {
+        attacker.hp -= reflected;
+        this.pushEvent({
+          actorSide: defender.side,
+          targetSide: attacker.side,
+          type: 'damage',
+          skillId: mudWall.id,
+          value: reflected,
+          floatingText: `反震 -${reflected}`,
+          floatingColor: '#ff6e6e',
+          logText: `🧱 【土流壁】对【${attacker.name}】造成 ${reflected} 点反震伤害！`,
+        });
+      }
+    }
 
     // 3) Creation Rebirth (春哥复活) if lethal!
     if (defender.hp <= 0) {
