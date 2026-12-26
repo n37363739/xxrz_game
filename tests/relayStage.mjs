@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
-let nextFrame, canvasRef;
+let nextFrame, canvasRef, banner;
 globalThis.window = { requestAnimationFrame(fn) { nextFrame = fn; } };
 globalThis.Image = class { complete = true; naturalWidth = 100; };
 globalThis.stageHooks = {
@@ -16,7 +16,10 @@ globalThis.stageHooks = {
   },
   useState(initial) {
     let value = typeof initial === 'function' ? initial() : initial;
-    return [value, update => { value = typeof update === 'function' ? update(value) : update; }];
+    return [value, update => {
+      value = typeof update === 'function' ? update(value) : update;
+      if (initial === null) banner = value;
+    }];
   },
 };
 const server = await createServer({
@@ -139,6 +142,47 @@ try {
     }
   }
   console.log('Multi-hit reactions passed in both directions');
+
+  // The follow-up must not overwrite the fireball cast while it is in flight.
+  for (const side of ['left', 'right']) {
+    Math.random = () => 0;
+    const make = team => ({
+      ...buildEnemyFighter(getLasNochesEnemy(1), team),
+      name: team, hp: 50000, maxHp: 50000, chakra: 100, petId: null,
+      speed: team === side ? 8 : 1, skills: team === side ? ['fireball', 'thunderfall'] : [],
+    });
+    let lightning, labels, fireX;
+    const ctx = new Proxy({
+      createRadialGradient(x, y, radius) {
+        if (radius === 4) fireX = x;
+        return { addColorStop() {} };
+      },
+      stroke() { if (this.strokeStyle === '#d2f5ff') lightning = true; },
+      fillText(text) { labels.push(text); },
+    }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+    banner = null;
+    BattleStage({ title: 'cast order', bgType: 'forest_arena', initialSpeed: 1,
+      leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+    canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+    for (let frame = 1; frame <= 52; frame++) {
+      labels = [];
+      lightning = false;
+      fireX = undefined;
+      nextFrame(frame * 1000 / 60);
+      if (frame < 38) continue;
+      const contact = frame >= 51;
+      const where = side + ' frame ' + frame;
+      const from = side === 'left' ? 215 : 645;
+      const to = 860 - from;
+      assert.equal(fireX, from + (to - from) * Math.min(1, (frame - 38) / 13), where);
+      assert.equal(banner?.side, side, where);
+      assert.match(banner.text, contact ? /落雷/ : /豪火球/, where);
+      assert.equal(lightning, contact, where);
+      assert.equal(labels.includes('落雷追击'), contact, where);
+      assert.equal(labels.filter(t => /-\d+/.test(t)).length, contact ? 2 : 0, where);
+    }
+  }
+  console.log('Fireball and lightning cue order passed in both directions');
 } finally {
   Math.random = random;
   await server.close();

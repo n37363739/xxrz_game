@@ -158,6 +158,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
         if (event.type === 'damage') anim[`${event.targetSide}HitTimer`] = 12;
+        if (event.type === 'skill_banner' && event.skillName) {
+          const side = event.actorSide;
+          anim.bannerFrames = 52;
+          setBanner({ side, text: `${anim.visible[side].name} · ${event.skillName}！` });
+          if (event.vfx === 'log_sub') anim[`${side}SubLogTimer`] = 28;
+        }
       }
       if (events.length) {
         setLogs(prev => [...prev, ...events.map(e => e.logText)].slice(-55));
@@ -222,18 +228,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const targetX = ev.targetSide === 'left' ? 215 : 645;
       const fromX = ev.actorSide === 'left' ? 215 : 645;
 
-      if (ev.type === 'skill_banner' && ev.skillName) {
-        anim.bannerFrames = 52;
-        setBanner({
-          side: ev.actorSide,
-          text: `${ev.actorSide === 'left' ? anim.visible.left.name : anim.visible.right.name} · ${ev.skillName}！`,
-        });
-        if (ev.vfx === 'log_sub') {
-          if (ev.actorSide === 'left') anim.leftSubLogTimer = 28;
-          else anim.rightSubLogTimer = 28;
-        }
-      }
-
       const hit = ev.type === 'damage';
       const missed = ev.type === 'dodge';
       if (missed) {
@@ -257,7 +251,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           missed,
           critical: !!ev.isCrit,
           blocked: !!ev.isBlocked,
-          age: melee ? -delay : 0,
+          // Only travelling attacks need a head start before their contact frame.
+          age: projectile ? 0 : -delay,
         });
       }
 
