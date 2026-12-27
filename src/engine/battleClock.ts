@@ -38,10 +38,10 @@ export function isMeleeEffect(vfx?: string) {
 
 // Preserve engine event order when one turn includes reactions or a relay.
 // All cues must finish before the next tick (at least 18 frames away).
-export function contactFrames(events: readonly { type: string; vfx?: string }[]) {
+export function contactFrames(events: readonly { type: string; vfx?: string; interceptedFrom?: string }[]) {
   let frame = 0;
-  return events.map(({ type, vfx }) => {
-    if (type === 'damage' || type === 'dodge') {
+  return events.map(({ type, vfx, interceptedFrom }) => {
+    if (type === 'damage' || type === 'dodge' || interceptedFrom) {
       const projectile = vfx === 'fire' || vfx === 'wind';
       const travel = isMeleeEffect(vfx) ? 7
         : projectile ? 13 : 0;

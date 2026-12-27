@@ -77,7 +77,6 @@ export type BattleVfxType =
   | 'illusion'
   | 'heal'
   | 'seal'
-  | 'log_sub'
   | 'pet';
 
 export interface BattleEvent {
@@ -88,6 +87,7 @@ export interface BattleEvent {
   skillId?: string;
   skillName?: string;
   vfx?: BattleVfxType;
+  interceptedFrom?: 'left' | 'right';
   value?: number;
   isCrit?: boolean;
   isBlocked?: boolean;
@@ -490,7 +490,9 @@ export class LiveBattleSession {
         type: 'skill_banner',
         skillId: subSkill.id,
         skillName: subSkill.name,
-        vfx: 'log_sub',
+        // The defender owns the announcement, the attacker owns the motion.
+        interceptedFrom: attacker.side,
+        vfx,
         floatingText: '替身木桩! 免伤',
         floatingColor: '#ffb74d',
         logText: `🪵 【${defender.name}】发动【替身术】化作木桩完全躲开了攻击，行动条推进30%！`,

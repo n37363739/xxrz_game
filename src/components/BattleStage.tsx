@@ -138,6 +138,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     setPaused(false);
     animStateRef.current.pending = [];
     animStateRef.current.leftHitTimer = animStateRef.current.rightHitTimer = 0;
+    animStateRef.current.leftSubLogTimer = animStateRef.current.rightSubLogTimer = 0;
     animStateRef.current.leftDodge = animStateRef.current.rightDodge = 9;
     animStateRef.current.leftDash = animStateRef.current.rightDash = 18;
     animStateRef.current.popups = [];
@@ -178,7 +179,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           const side = event.actorSide;
           anim.bannerFrames = 52;
           setBanner({ side, text: `${anim.visible[side].name} · ${event.skillName}！` });
-          if (event.vfx === 'log_sub') anim[`${side}SubLogTimer`] = 28;
+          if (event.interceptedFrom) anim[`${side}SubLogTimer`] = 5;
         }
       }
       if (events.length) {
@@ -205,7 +206,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }
       } else {
         // Intermediate HP and chakra belong to the outgoing pair, even after a relay.
-        const ev = events.findLast(e => e.type === 'damage' || e.type === 'heal' || e.type === 'chakra' || e.type === 'ko');
+        const ev = events.findLast(e => e.interceptedFrom || e.type === 'damage' ||
+          e.type === 'heal' || e.type === 'chakra' || e.type === 'ko');
         if (!ev) continue;
         const old = anim.visible;
         anim.visible = {
@@ -223,6 +225,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     const newEvents: BattleEvent[] = sess.stepTick();
     const anim = animStateRef.current;
 
+    // A late interception must not keep the actor disguised into the next turn.
+    anim.leftSubLogTimer = anim.rightSubLogTimer = 0;
     const delays = contactFrames(newEvents);
     newEvents.forEach((ev, index) => {
       const delay = delays[index];
@@ -240,37 +244,38 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const targetSide = ev.targetSide;
       const pair = ev.type === 'relay' ? sess : anim.visible;
       const targetIndex = targetSide === 'left' ? pair.leftIdx : pair.rightIdx;
+      const sourceSide = ev.interceptedFrom ?? ev.actorSide;
       const targetBase = targetSide === 'left' ? 215 : 645;
       // Both counter projectiles can catch the attacker during recovery.
-      const retreat = (ev.vfx === 'fire' || ev.skillId === 'windstorm_array') && ev.actorSide !== targetSide
+      const retreat = (ev.vfx === 'fire' || ev.skillId === 'windstorm_array') && sourceSide !== targetSide
         ? dashOffset(anim[`${targetSide}Dash`] + delay) : 0;
       const targetX = targetBase + (targetSide === 'left' ? retreat : -retreat);
-      const actorX = ev.actorSide === 'left' ? 215 : 645;
+      const actorX = sourceSide === 'left' ? 215 : 645;
 
-      const hit = ev.type === 'damage';
+      const contact = ev.type === 'damage' || !!ev.interceptedFrom;
       const missed = ev.type === 'dodge';
       if (missed) {
         if (ev.targetSide === 'left') anim.leftDodge = -delay;
         else anim.rightDodge = -delay;
       }
-      const melee = (hit || missed) && isMeleeEffect(ev.vfx);
-      if (melee && ev.actorSide !== ev.targetSide) {
-        if (ev.actorSide === 'left') anim.leftDash = 0;
+      const melee = (contact || missed) && isMeleeEffect(ev.vfx);
+      if (melee && sourceSide !== ev.targetSide) {
+        if (sourceSide === 'left') anim.leftDash = 0;
         else anim.rightDash = 0;
       }
       const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
       if (ev.vfx && (!missed || projectile)) {
         // A counter or follow-up starts at the preceding contact, from the
         // attacker's actual position at that point in the dash.
-        const launch = projectile && (hit || missed) ? (delays[index - 1] ?? 0) : 0;
-        const dash = anim[`${ev.actorSide}Dash`];
+        const launch = projectile && (contact || missed) ? (delays[index - 1] ?? 0) : 0;
+        const dash = anim[`${sourceSide}Dash`];
         const offset = launch ? dashOffset(dash + launch) : 0;
         anim.vfxs.push({
           id: anim.nextId++,
           targetSide, targetIndex,
           type: ev.vfx,
           skillId: ev.skillId,
-          fromX: actorX + (ev.actorSide === 'left' ? offset : -offset),
+          fromX: actorX + (sourceSide === 'left' ? offset : -offset),
           toX: targetX,
           y: 235,
           missed,

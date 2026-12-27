@@ -36,6 +36,7 @@ const server = await createServer({
         + `
 function drawChibiFighterCanvas(...args) {
           const [, , , , facingRight, , options] = args;
+          if (options.isSubLog) globalThis.stageHooks.logSide = facingRight ? 'left' : 'right';
           if (options.isAttacking) globalThis.stageHooks.attacker = facingRight ? 'left' : 'right';
           if (options.isHit) globalThis.stageHooks.hits.push(facingRight ? 'left' : 'right');
           paintFighter(...args);
@@ -434,6 +435,79 @@ try {
     }
   }
   console.log('Crystal Blade freeze, miss and follow-up thaw passed');
+
+  // Substitution intercepts the incoming action without damaging the defender.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const fire of [false, true]) {
+      Math.random = () => 0;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, infiniteChakra: false, petId: null,
+        speed: team === side ? 8 : 1, skills: team === target ? ['substitution'] : fire ? ['fireball'] : [],
+      });
+      let fireX;
+      const canvas = new Proxy({
+        createRadialGradient(x, y, radius) {
+          if (radius === 4) fireX = x;
+          return { addColorStop() {} };
+        },
+        fillText(text) { labels.push(text); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      banner = null;
+      BattleStage({ title: 'substitution', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      const contact = fire ? 51 : 45;
+      const from = side === 'left' ? 215 : 645;
+      const hooks = globalThis.stageHooks;
+      for (let frame = 1; frame <= 56; frame++) {
+        hooks.hits = [];
+        hooks.logSide = hooks.attacker = null;
+        fireX = undefined;
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, fire, frame].join('/');
+        assert.equal(hooks.logSide, frame >= contact && frame < contact + 5 ? target : null, where);
+        assert.equal(hud[target].hp, 5000, where);
+        assert.equal(hud[target].chakra, frame >= contact ? 68 : 100, where);
+        assert.ok(!hooks.hits.includes(target), where);
+        assert.equal(labels.some(t => t.includes('替身木桩')), frame >= contact, where);
+        if (frame <= contact) {
+          if (fire) assert.equal(fireX, from + (860 - 2 * from) * ((frame - 38) / 13), where);
+          else assert.equal(hooks.attacker, side, where);
+        }
+        if (frame === contact) {
+          assert.equal(banner.side, target, where);
+          assert.equal(hud[target].atb, 44, where);
+        }
+      }
+    }
+  }
+  console.log('Substitution intercepts melee and fire in both directions');
+
+  // Blocking the bonus attack must not hide the next real hit.
+  Math.random = () => 0;
+  const makeSub = side => ({
+    ...makeHealer(side), hp: 1000, chakra: 100, infiniteChakra: false,
+    skills: side === 'left' ? ['detonating_clay'] : ['substitution'],
+  });
+  BattleStage({ title: 'substitution combo', bgType: 'forest_arena', initialSpeed: 1,
+    leftTeam: [makeSub('left')], rightTeam: [makeSub('right')], onComplete: () => assert.fail('early finish') });
+  canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+  for (let frame = 1; frame <= 45; frame++) {
+    globalThis.stageHooks.logSide = null;
+    globalThis.stageHooks.hits = [];
+    labels = [];
+    nextFrame(frame * 1000 / 60);
+    if (frame < 38) continue;
+    assert.equal(hud.right.chakra, 68);
+    assert.equal(hud.right.hp < 1000, frame === 45);
+    assert.equal(globalThis.stageHooks.hits.includes('right'), frame === 45);
+    assert.equal(globalThis.stageHooks.logSide, frame < 43 ? 'right' : null);
+  }
+  console.log('Substitution preserves subsequent attack feedback');
 } finally {
   Math.random = random;
   await server.close();
