@@ -36,6 +36,7 @@ const server = await createServer({
         + `
 function drawChibiFighterCanvas(...args) {
           const [, , , , facingRight, , options] = args;
+          if (options.isAttacking) globalThis.stageHooks.attacker = facingRight ? 'left' : 'right';
           if (options.isHit) globalThis.stageHooks.hits.push(facingRight ? 'left' : 'right');
           paintFighter(...args);
         }`
@@ -350,6 +351,49 @@ try {
     if (frame === 51) assert.ok(hud.right.hp < firstHp);
   }
   console.log('Chakra drain and follow-up timing passed');
+
+  // A medical-school attack should close the gap, never paint a heal ring,
+  // and apply both losses only when its edge reaches the opponent.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const hit of [true, false]) {
+      const rolls = [0, hit ? 0 : .99];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, maxChakra: 100, hit: 0, dodge: 0, petId: null,
+        speed: team === side ? 8 : 1, skills: team === side ? ['chakra_blade'] : [],
+      });
+      let ring, edge;
+      const canvas = new Proxy({
+        stroke() {
+          if (this.strokeStyle === 'rgba(105, 240, 174, 0.85)') ring = true;
+          if (this.strokeStyle === '#67f5ff') edge = true;
+        },
+        fillText(text) { labels.push(text); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'scalpel', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      for (let frame = 1; frame <= 46; frame++) {
+        ring = edge = false;
+        labels = [];
+        globalThis.stageHooks.attacker = null;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const landed = hit && frame >= 45;
+        const where = [side, hit, frame].join('/');
+        assert.equal(ring, false, where);
+        assert.equal(globalThis.stageHooks.attacker, side, where);
+        assert.equal(edge, landed, where);
+        assert.equal(hud[target].hp < 5000, landed, where);
+        assert.equal(hud[target].chakra, landed ? 80 : 100, where);
+        assert.equal(labels.some(t => t.includes('-20查克拉')), landed, where);
+        assert.equal(labels.some(t => t.includes('MISS')), !hit && frame >= 45, where);
+      }
+    }
+  }
+  console.log('Scalpel hit, drain and dodge passed in both directions');
 } finally {
   Math.random = random;
   await server.close();

@@ -32,6 +32,10 @@ export function dashOffset(age: number) {
   return 330 * (1 - t * t * (3 - 2 * t));
 }
 
+export function isMeleeEffect(vfx?: string) {
+  return vfx === 'slash' || vfx === 'taijutsu' || vfx === 'scalpel';
+}
+
 // Preserve engine event order when one turn includes reactions or a relay.
 // All cues must finish before the next tick (at least 18 frames away).
 export function contactFrames(events: readonly { type: string; vfx?: string }[]) {
@@ -39,7 +43,7 @@ export function contactFrames(events: readonly { type: string; vfx?: string }[])
   return events.map(({ type, vfx }) => {
     if (type === 'damage' || type === 'dodge') {
       const projectile = vfx === 'fire' || vfx === 'wind';
-      const travel = vfx === 'slash' || vfx === 'taijutsu' ? 7
+      const travel = isMeleeEffect(vfx) ? 7
         : projectile ? 13 : 0;
       // Counters and follow-ups need a visible flight after the triggering hit.
       // Leave frame 17 for a possible relay, even after a long-range opener.

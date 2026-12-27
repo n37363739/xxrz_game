@@ -1,5 +1,5 @@
 import { drawImpact } from './impact';
-import { BattleClock, contactFrames, dashOffset, dodgeOffset } from '../engine/battleClock';
+import { BattleClock, contactFrames, dashOffset, dodgeOffset, isMeleeEffect } from '../engine/battleClock';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import angelCityBg from '../assets/backgrounds/angel_city.jpg';
 import forestArenaBg from '../assets/backgrounds/forest_arena.jpg';
@@ -240,7 +240,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (ev.targetSide === 'left') anim.leftDodge = -delay;
         else anim.rightDodge = -delay;
       }
-      const melee = (hit || missed) && (ev.vfx === 'slash' || ev.vfx === 'taijutsu');
+      const melee = (hit || missed) && isMeleeEffect(ev.vfx);
       if (melee && ev.actorSide !== ev.targetSide) {
         if (ev.actorSide === 'left') anim.leftDash = 0;
         else anim.rightDash = 0;
@@ -394,7 +394,32 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           ctx.save();
           ctx.globalAlpha = Math.min(1, (1 - p) * 4);
           const direction = vfx.toX >= vfx.fromX ? 1 : -1;
-          if (vfx.type === 'slash' || vfx.type === 'taijutsu') {
+          if (vfx.type === 'scalpel') {
+            // A fine edge sweeps upward, leaving two short trails that peel apart.
+            ctx.translate(vfx.toX, cy);
+            ctx.scale(direction, 1);
+            ctx.rotate(-0.86);
+            ctx.globalAlpha = (1 - p) ** 2;
+            ctx.shadowColor = '#00c5e6';
+            ctx.shadowBlur = 9;
+            const reach = (vfx.critical ? 84 : 64) + 35 * p;
+            const tail = -reach + 95 * p;
+            ctx.strokeStyle = '#67f5ff';
+            ctx.lineWidth = 2;
+            for (const sign of [-1, 1]) {
+              ctx.beginPath();
+              ctx.moveTo(tail, sign * (6 + p * 32));
+              ctx.quadraticCurveTo(0, sign * (3 + p * 12), reach, 0);
+              ctx.stroke();
+            }
+            ctx.fillStyle = vfx.blocked ? '#9ebaff' : '#f2ffff';
+            ctx.beginPath();
+            ctx.moveTo(tail, 0);
+            ctx.lineTo(0, -4 * (1 - p));
+            ctx.lineTo(reach + 12, 0);
+            ctx.lineTo(0, 4 * (1 - p));
+            ctx.fill();
+          } else if (vfx.type === 'slash' || vfx.type === 'taijutsu') {
             const tint = vfx.blocked ? '#74dfff' : vfx.critical ? '#ff992e' : '#ffe5ad';
             drawImpact(ctx, vfx.toX, cy, direction, p, tint, vfx.critical);
           } else if (vfx.type === 'fire') {
