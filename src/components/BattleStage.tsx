@@ -179,7 +179,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           const side = event.actorSide;
           anim.bannerFrames = 52;
           setBanner({ side, text: `${anim.visible[side].name} · ${event.skillName}！` });
-          if (event.interceptedFrom) anim[`${side}SubLogTimer`] = 5;
+          if (event.skillId === 'substitution') anim[`${side}SubLogTimer`] = 5;
+          if (event.skillId === 'prayer' && !last) {
+            // A second attack may still be pending after the shield activates.
+            const fighter = anim.visible[side];
+            anim.visible = {
+              ...anim.visible,
+              [side]: { ...fighter, status: { ...fighter.status, invincibleTurns: 1 } },
+            };
+          }
         }
       }
       if (events.length) {
@@ -283,7 +291,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           blocked: !!ev.isBlocked,
           // Only travelling attacks need a head start before their contact frame.
           age: projectile ? -launch : -delay,
-          flightFrames: launch ? delay - launch : 13,
+          flightFrames: ev.skillId === 'prayer' && !projectile ? 0
+            : launch ? delay - launch : 13,
         });
       }
 
@@ -413,7 +422,27 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           ctx.save();
           ctx.globalAlpha = Math.min(1, (1 - p) * 4);
           const direction = vfx.toX >= vfx.fromX ? 1 : -1;
-          if (vfx.type === 'scalpel') {
+          if (vfx.skillId === 'prayer' && vfx.age >= vfx.flightFrames) {
+            // Replace the hit flash with a protective arc facing the incoming attack.
+            const age = vfx.age - vfx.flightFrames;
+            ctx.translate(vfx.toX, cy);
+            ctx.scale(direction, 1);
+            ctx.globalAlpha = 1 - age / 5;
+            ctx.shadowColor = '#ffa726';
+            ctx.shadowBlur = 10;
+            ctx.strokeStyle = '#ffda72';
+            ctx.fillStyle = 'rgba(255, 210, 82, 0.19)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 45 + age * 2, 63, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = '#fff9d5';
+            ctx.lineWidth = 5 - age;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 50 + age * 3, 68, 0, Math.PI * 0.72, Math.PI * 1.28);
+            ctx.stroke();
+          } else if (vfx.type === 'scalpel') {
             // A fine edge sweeps upward, leaving two short trails that peel apart.
             ctx.translate(vfx.toX, cy);
             ctx.scale(direction, 1);

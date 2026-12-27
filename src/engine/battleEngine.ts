@@ -461,10 +461,12 @@ export class LiveBattleSession {
     // Prayer invincible check
     if (defender.status.invincibleTurns > 0) {
       this.pushEvent({
-        actorSide: attacker.side,
+        actorSide: defender.side,
         targetSide: defender.side,
         type: 'status',
-        vfx: 'heal',
+        skillId: 'prayer',
+        interceptedFrom: attacker.side,
+        vfx,
         floatingText: '祈祷无敌!',
         floatingColor: '#ffe082',
         logText: `✨ 【${defender.name}】处于祈祷金身无敌状态，免疫了【${label}】！`,
@@ -509,9 +511,10 @@ export class LiveBattleSession {
         type: 'skill_banner',
         skillId: prayerSkill.id,
         skillName: prayerSkill.name,
-        vfx: 'heal',
+        interceptedFrom: attacker.side,
+        vfx,
         floatingText: '祈祷圣光! 无敌',
-        floatingColor: '#aed581',
+        floatingColor: '#ffda72',
         logText: `🙏 【${defender.name}】发动【祈祷】圣光庇护，完全免疫伤害并进入无敌状态！`,
       });
       return 0;

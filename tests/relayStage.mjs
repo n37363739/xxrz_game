@@ -436,26 +436,33 @@ try {
   }
   console.log('Crystal Blade freeze, miss and follow-up thaw passed');
 
-  // Substitution intercepts the incoming action without damaging the defender.
+  // Both defenses preserve the incoming action. Prayer must never turn into a log.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';
-    for (const fire of [false, true]) {
+    for (const [defense, fire] of [
+      ['substitution', false], ['substitution', true], ['prayer', false], ['prayer', true],
+    ]) {
+      const prayer = defense === 'prayer';
       Math.random = () => 0;
       const make = team => ({
         ...buildEnemyFighter(getLasNochesEnemy(1), team),
         hp: 5000, maxHp: 5000, chakra: 100, infiniteChakra: false, petId: null,
-        speed: team === side ? 8 : 1, skills: team === target ? ['substitution'] : fire ? ['fireball'] : [],
+        speed: team === side ? 8 : 1, skills: team === target ? [defense] : fire ? ['fireball'] : [],
       });
-      let fireX;
+      let fireX, shield, heal;
       const canvas = new Proxy({
         createRadialGradient(x, y, radius) {
           if (radius === 4) fireX = x;
           return { addColorStop() {} };
         },
+        stroke() {
+          if (this.strokeStyle === '#ffda72') shield = true;
+          if (this.strokeStyle === 'rgba(105, 240, 174, 0.85)') heal = true;
+        },
         fillText(text) { labels.push(text); },
       }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
       banner = null;
-      BattleStage({ title: 'substitution', bgType: 'forest_arena', initialSpeed: 1,
+      BattleStage({ title: defense, bgType: 'forest_arena', initialSpeed: 1,
         leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
       canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
       const contact = fire ? 51 : 45;
@@ -465,27 +472,32 @@ try {
         hooks.hits = [];
         hooks.logSide = hooks.attacker = null;
         fireX = undefined;
+        shield = heal = false;
         labels = [];
         nextFrame(frame * 1000 / 60);
         if (frame < 38) continue;
-        const where = [side, fire, frame].join('/');
-        assert.equal(hooks.logSide, frame >= contact && frame < contact + 5 ? target : null, where);
+        const where = [side, defense, fire, frame].join('/');
+        const active = frame >= contact && frame < contact + 5;
+        assert.equal(hooks.logSide, !prayer && active ? target : null, where);
+        assert.equal(shield, prayer && active, where);
+        assert.equal(heal, false, where);
+        assert.equal(hud[target].status.invincibleTurns, prayer && frame >= contact ? 1 : 0, where);
         assert.equal(hud[target].hp, 5000, where);
-        assert.equal(hud[target].chakra, frame >= contact ? 68 : 100, where);
+        assert.equal(hud[target].chakra, frame >= contact ? (prayer ? 58 : 68) : 100, where);
         assert.ok(!hooks.hits.includes(target), where);
-        assert.equal(labels.some(t => t.includes('替身木桩')), frame >= contact, where);
-        if (frame <= contact) {
+        assert.equal(labels.some(t => t.includes(prayer ? '祈祷圣光' : '替身木桩')), frame >= contact, where);
+        if (frame < contact || (frame === contact && !prayer)) {
           if (fire) assert.equal(fireX, from + (860 - 2 * from) * ((frame - 38) / 13), where);
           else assert.equal(hooks.attacker, side, where);
         }
         if (frame === contact) {
           assert.equal(banner.side, target, where);
-          assert.equal(hud[target].atb, 44, where);
+          assert.equal(hud[target].atb, prayer ? 14 : 44, where);
         }
       }
     }
   }
-  console.log('Substitution intercepts melee and fire in both directions');
+  console.log('Substitution and Prayer intercept melee and fire in both directions');
 
   // Blocking the bonus attack must not hide the next real hit.
   Math.random = () => 0;
@@ -508,6 +520,35 @@ try {
     assert.equal(globalThis.stageHooks.logSide, frame < 43 ? 'right' : null);
   }
   console.log('Substitution preserves subsequent attack feedback');
+
+  // Prayer absorbs the bonus strike and the following slash for one cost.
+  const protectedFighter = { ...makeSub('right'), skills: ['prayer'] };
+  BattleStage({ title: 'prayer combo', bgType: 'forest_arena', initialSpeed: 1,
+    leftTeam: [makeSub('left')], rightTeam: [protectedFighter], onComplete: () => assert.fail('early finish') });
+  let shieldVisible;
+  const wardCanvas = new Proxy({
+    stroke() { if (this.strokeStyle === '#ffda72') shieldVisible = true; },
+    fillText(text) { labels.push(text); },
+  }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+  canvasRef.current = { width: 860, height: 320, getContext: () => wardCanvas };
+  for (let frame = 1; frame <= 50; frame++) {
+    const hooks = globalThis.stageHooks;
+    hooks.hits = [];
+    hooks.logSide = hooks.attacker = null;
+    shieldVisible = false;
+    labels = [];
+    nextFrame(frame * 1000 / 60);
+    if (frame < 38) continue;
+    assert.equal(hud.right.chakra, 58);
+    assert.equal(hud.right.hp, 1000);
+    assert.equal(hud.right.status.invincibleTurns, 1);
+    assert.equal(hooks.logSide, null);
+    assert.deepEqual(hooks.hits, []);
+    if (frame <= 45) assert.equal(hooks.attacker, 'left');
+    assert.equal(shieldVisible, frame < 43 || (frame >= 45 && frame < 50));
+    assert.equal(labels.includes('祈祷无敌!'), frame >= 45);
+  }
+  console.log('Prayer preserves the second incoming action without a second cost');
 } finally {
   Math.random = random;
   await server.close();
