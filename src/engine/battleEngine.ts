@@ -91,6 +91,7 @@ export interface BattleEvent {
   value?: number;
   isCrit?: boolean;
   isBlocked?: boolean;
+  frozenTurns?: number;
   floatingText: string;
   floatingColor: string;
   logText: string;
@@ -532,19 +533,6 @@ export class LiveBattleSession {
     // Apply main damage
     defender.hp -= finalDmg;
 
-    // Break freeze if hit by direct normal/non-bomb attack
-    if (defender.status.frozenTurns > 0 && !options?.doesNotBreakFreeze) {
-      defender.status.frozenTurns = 0;
-      this.pushEvent({
-        actorSide: attacker.side,
-        targetSide: defender.side,
-        type: 'status',
-        floatingText: '碎冰惊醒!',
-        floatingColor: '#81d4fa',
-        logText: `❄️ 【${defender.name}】身上的冰晶碎裂苏醒！`,
-      });
-    }
-
     const prefix = options?.isCrit ? '暴击! ' : options?.isBlocked ? '格挡 ' : '';
     this.pushEvent({
       actorSide: attacker.side,
@@ -558,6 +546,20 @@ export class LiveBattleSession {
       floatingColor: options?.isCrit ? '#ffca28' : '#ff6e6e',
       logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害！`,
     });
+
+    // Break freeze if hit by direct normal/non-bomb attack
+    if (defender.status.frozenTurns > 0 && !options?.doesNotBreakFreeze) {
+      defender.status.frozenTurns = 0;
+      this.pushEvent({
+        actorSide: attacker.side,
+        targetSide: defender.side,
+        type: 'status',
+        frozenTurns: 0,
+        floatingText: '碎冰惊醒!',
+        floatingColor: '#81d4fa',
+        logText: `❄️ 【${defender.name}】身上的冰晶碎裂苏醒！`,
+      });
+    }
 
     // Queue the wall after the hit so both use the same contact frame.
     if (wallActive) {
@@ -1156,7 +1158,7 @@ export class LiveBattleSession {
               actorSide: actor.side,
               targetSide: defender.side,
               type: 'status',
-              vfx: 'ice',
+              frozenTurns: defender.status.frozenTurns,
               floatingText: '结晶冰封 2回合!',
               floatingColor: '#80d8ff',
               logText: `🧊 【${defender.name}】被【结晶之刃】彻底冻结！`,

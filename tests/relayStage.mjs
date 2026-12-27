@@ -394,6 +394,46 @@ try {
     }
   }
   console.log('Scalpel hit, drain and dodge passed in both directions');
+
+  // One ice fan at contact. The freeze must remain visible until a later
+  // direct hit breaks it, even when the engine resolves both in one tick.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['hit', 'miss', 'combo']) {
+      const rolls = [0, mode === 'miss' ? .99 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const skills = mode === 'combo' ? ['crystal_blade', 'gale_palm'] : ['crystal_blade'];
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, hit: 0, dodge: 0, petId: null,
+        speed: team === side ? 8 : 1, skills: team === side ? skills : [],
+      });
+      let spikes;
+      const canvas = new Proxy({
+        fill() { if (this.fillStyle === 'rgba(128, 216, 255, 0.7)') spikes++; },
+        fillText(text) { labels.push(text); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'ice', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      for (let frame = 1; frame <= 52; frame++) {
+        spikes = 0;
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const landed = mode !== 'miss' && frame >= 45;
+        const thaw = mode === 'combo' && frame >= 51;
+        const where = [side, mode, frame].join('/');
+        assert.equal(spikes, landed && !thaw ? 5 : 0, where);
+        assert.equal(hud[target].hp < 5000, landed, where);
+        assert.equal(hud[target].status.frozenTurns, landed && !thaw ? 2 : 0, where);
+        assert.equal(labels.includes('结晶冰封 2回合!'), landed && !thaw, where);
+        assert.equal(labels.includes('碎冰惊醒!'), thaw, where);
+        assert.equal(labels.includes('闪避 MISS!'), mode === 'miss' && frame >= 45, where);
+      }
+    }
+  }
+  console.log('Crystal Blade freeze, miss and follow-up thaw passed');
 } finally {
   Math.random = random;
   await server.close();

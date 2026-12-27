@@ -20,6 +20,7 @@ interface EffectTarget {
 }
 
 interface FloatingPopup extends EffectTarget {
+  freezeNotice: boolean;
   id: number;
   x: number;
   y: number;
@@ -159,6 +160,19 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const { events, last } = anim.pending.shift()!;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
+        if (event.frozenTurns !== undefined) {
+          // The final snapshot may already include a later hit's thaw.
+          const side = event.targetSide;
+          const fighter = anim.visible[side];
+          anim.visible = {
+            ...anim.visible,
+            [side]: { ...fighter, status: { ...fighter.status, frozenTurns: event.frozenTurns } },
+          };
+          if (!event.frozenTurns) {
+            anim.popups = anim.popups.filter(p => !p.freezeNotice || p.targetSide !== side || p.delay > 0);
+            anim.vfxs = anim.vfxs.filter(fx => fx.type !== 'ice' || fx.targetSide !== side || fx.age < 0);
+          }
+        }
         if (event.type === 'damage') anim[`${event.targetSide}HitTimer`] = 12;
         if ((event.type === 'skill_banner' || event.type === 'heal') && event.skillName) {
           const side = event.actorSide;
@@ -191,7 +205,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }
       } else {
         // Intermediate HP and chakra belong to the outgoing pair, even after a relay.
-        // A status event (e.g. thaw) can already contain the next hit's HP.
         const ev = events.findLast(e => e.type === 'damage' || e.type === 'heal' || e.type === 'chakra' || e.type === 'ko');
         if (!ev) continue;
         const old = anim.visible;
@@ -270,6 +283,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }
 
       anim.popups.push({
+        freezeNotice: !!ev.frozenTurns,
         id: anim.nextId++,
         targetSide, targetIndex,
         x: targetX + ((anim.nextId % 3) - 1) * 22,
@@ -474,8 +488,31 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ctx.ellipse(cx, cy, 23 + p * 16, 31 + p * 24, angle, 0, 1.8);
               ctx.stroke();
             }
-          } else if (vfx.type === 'water' || vfx.type === 'ice') {
-            ctx.fillStyle = vfx.type === 'ice' ? 'rgba(128, 216, 255, 0.7)' : 'rgba(41, 182, 246, 0.65)';
+          } else if (vfx.type === 'ice') {
+            // A single fan of faceted shards rises from the contact point.
+            ctx.translate(vfx.toX, cy + 34);
+            ctx.scale(direction, 1);
+            const rise = 1 - (1 - Math.min(1, p * 4)) ** 3;
+            ctx.globalAlpha *= 1 - p;
+            for (let k = -2; k <= 2; k++) {
+              const x = k * 12;
+              const tip = x + k * 13 + 9;
+              const height = (82 - 15 * Math.abs(k)) * (0.4 + 0.6 * rise);
+              ctx.fillStyle = 'rgba(128, 216, 255, 0.7)';
+              ctx.beginPath();
+              ctx.moveTo(x - 10, 0);
+              ctx.lineTo(tip, -height);
+              ctx.lineTo(x + 10, 0);
+              ctx.fill();
+              ctx.fillStyle = '#dcfaff';
+              ctx.beginPath();
+              ctx.moveTo(x - 9, 0);
+              ctx.lineTo(tip, -height);
+              ctx.lineTo(x - 2, -height * 0.18);
+              ctx.fill();
+            }
+          } else if (vfx.type === 'water') {
+            ctx.fillStyle = 'rgba(41, 182, 246, 0.65)';
             for (let k = -2; k <= 2; k++) {
               ctx.beginPath();
               ctx.moveTo(vfx.toX + k * 14, cy + 35);
