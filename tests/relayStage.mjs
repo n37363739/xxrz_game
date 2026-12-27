@@ -447,7 +447,7 @@ try {
       const make = team => ({
         ...buildEnemyFighter(getLasNochesEnemy(1), team),
         hp: 5000, maxHp: 5000, chakra: 100, infiniteChakra: false, petId: null,
-        speed: team === side ? 8 : 1, skills: team === target ? [defense] : fire ? ['fireball'] : [],
+        speed: team === side ? 8 : 1, skills: team === target ? [defense] : fire ? ['fireball', 'gale_palm'] : ['gale_palm'],
       });
       let fireX, shield, heal;
       const canvas = new Proxy({
@@ -481,6 +481,8 @@ try {
         assert.equal(hooks.logSide, !prayer && active ? target : null, where);
         assert.equal(shield, prayer && active, where);
         assert.equal(heal, false, where);
+        assert.ok(!labels.some(t => t.includes('烈风掌')), where);
+        if (frame >= contact) assert.equal(hud[side].chakra, fire ? 62 : 100, where);
         assert.equal(hud[target].status.invincibleTurns, prayer && frame >= contact ? 1 : 0, where);
         assert.equal(hud[target].hp, 5000, where);
         assert.equal(hud[target].chakra, frame >= contact ? (prayer ? 58 : 68) : 100, where);

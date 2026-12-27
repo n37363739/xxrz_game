@@ -1095,6 +1095,8 @@ export class LiveBattleSession {
       }
     }
 
+    // The accuracy roll precedes substitution and immunity. Only a main hit
+    // that dealt damage can trigger the after_attack chain.
     let attackLanded = false;
 
     if (chosenActive) {
@@ -1147,7 +1149,6 @@ export class LiveBattleSession {
             logText: `💨 【${defender.name}】身形一晃，完美闪避了【${chosenActive.name}】！`,
           });
         } else {
-          attackLanded = true;
           const dealt = this.applyDamageWithReactions(actor, defender, res.dmg, chosenActive.name, vfx, {
             isCrit: res.isCrit,
             isBlocked: res.isBlocked,
@@ -1155,6 +1156,8 @@ export class LiveBattleSession {
             doesNotBreakFreeze: chosenActive.id === 'bomb' || chosenActive.id === 'crystal_blade',
           });
           if (pairEnded()) return;
+
+          attackLanded = dealt > 0;
 
           // Additional on-hit skill effects
           if (chosenActive.id === 'crystal_blade' && dealt > 0) {
@@ -1249,12 +1252,12 @@ export class LiveBattleSession {
           logText: `💨 【${defender.name}】敏捷地闪开了【${actor.name}】的体术斩击！`,
         });
       } else {
-        attackLanded = true;
-        this.applyDamageWithReactions(actor, defender, res.dmg, '普通斩击', 'slash', {
+        const dealt = this.applyDamageWithReactions(actor, defender, res.dmg, '普通斩击', 'slash', {
           isCrit: res.isCrit,
           isBlocked: res.isBlocked,
         });
         if (pairEnded()) return;
+        attackLanded = dealt > 0;
       }
     }
 

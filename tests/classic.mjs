@@ -109,6 +109,58 @@ try {
       }
     }
 
+    // Full interception must gate the same follow-ups as a missed main hit.
+    // Partial mitigation still leaves a valid hit, and pets act independently.
+    Math.random = () => 0;
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      for (const main of [null, 'lotus']) {
+        for (const defense of ['substitution', 'prayer', 'invincible', 'mud_wall']) {
+          for (const follow of ['gale_palm', 'earth_prison', 'thunderfall', 'puppet', 'death_mirage', 'darkness_genjutsu']) {
+            const make = team => ({
+              ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+              hp: 5000, maxHp: 5000, chakra: 100, maxChakra: 100, infiniteChakra: false,
+              speed: team === side ? 8 : 1, minAtk: 100, maxAtk: 100, petId: null,
+              skills: team === side ? [main, follow].filter(Boolean) : defense === 'invincible' ? [] : [defense],
+            });
+            const duel = new LiveBattleSession([make('left')], [make('right')]);
+            duel.stepTick();
+            if (defense === 'invincible') duel[other].status.invincibleTurns = 1;
+            const events = duel.stepTick();
+            const where = [side, main || 'basic', defense, follow].join('/');
+            const landed = defense === 'mud_wall';
+            assert.equal(events.some(e => e.skillId === follow), landed, where);
+            assert.equal(duel[other].hp < 5000, landed, where);
+            if (!landed) {
+              assert.ok(events.some(e => e.interceptedFrom === side), where);
+              assert.equal(duel[side].chakra, main ? 80 : 100, where);
+              assert.equal(duel[side].cooldowns[follow], undefined, where);
+              assert.equal(duel[other].chakra, 100 - ({ substitution: 32, prayer: 42, invincible: 0 })[defense], where);
+              for (const key of ['mirageTurns', 'blindTurns', 'poisonTurns', 'paralyzeTurns']) {
+                assert.equal(duel[other].status[key], 0, where + ' ' + key);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // An intercepted slash does not cancel the separate pet aid phase.
+    {
+      const make = side => ({
+        ...buildEnemyFighter(world.getLasNochesEnemy(1), side),
+        hp: 4000, maxHp: 5000, chakra: 100, maxChakra: 100,
+        speed: side === 'left' ? 8 : 1, petId: side === 'left' ? 'riceball_pet' : null,
+        skills: side === 'left' ? ['gale_palm'] : ['substitution'],
+      });
+      const duel = new LiveBattleSession([make('left')], [make('right')]);
+      duel.stepTick();
+      const events = duel.stepTick();
+      assert.ok(events.some(e => e.interceptedFrom === 'left'));
+      assert.ok(!events.some(e => e.skillId === 'gale_palm'));
+      assert.equal(duel.left.hp, 4450);
+    }
+
     // A drain can never remove more chakra than the target has.
     Math.random = () => 0;
     for (const side of ['left', 'right']) {
