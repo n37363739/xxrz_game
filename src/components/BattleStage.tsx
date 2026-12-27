@@ -190,9 +190,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           onComplete(sess.winner, sess.events.map(e => e.logText));
         }
       } else {
-        // Intermediate HP belongs to the outgoing pair, even after a relay.
+        // Intermediate HP and chakra belong to the outgoing pair, even after a relay.
         // A status event (e.g. thaw) can already contain the next hit's HP.
-        const ev = events.findLast(e => e.type === 'damage' || e.type === 'heal' || e.type === 'ko');
+        const ev = events.findLast(e => e.type === 'damage' || e.type === 'heal' || e.type === 'chakra' || e.type === 'ko');
         if (!ev) continue;
         const old = anim.visible;
         anim.visible = {

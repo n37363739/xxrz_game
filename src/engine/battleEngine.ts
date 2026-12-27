@@ -247,6 +247,17 @@ function restoreHp(fighter: BattleFighter, amount: number) {
   return fighter.hp - before;
 }
 
+// Keep the event, popup and log consistent when a drain is capped or ignored.
+function drainChakra(target: BattleFighter, amount: number) {
+  const loss = target.infiniteChakra ? 0 : Math.min(target.chakra, Math.round(amount));
+  target.chakra -= loss;
+  return {
+    loss,
+    popup: loss ? `-${loss}查克拉` : '查克拉未减少',
+    log: loss ? `损失 ${loss} 点查克拉` : '查克拉未减少',
+  };
+}
+
 function spendSkillCost(actor: BattleFighter, skill: SkillDef) {
   const costMult = actor.status.doubleChakraTurns > 0 ? 2 : 1;
   if (!actor.infiniteChakra) {
@@ -855,18 +866,17 @@ export class LiveBattleSession {
     if (actor.status.mirageTurns > 0) {
       actor.status.mirageTurns--;
       const mDmg = Math.max(1, Math.round(actor.maxHp * 0.07));
-      const cBurn = Math.round(actor.maxChakra * 0.12);
+      const drain = drainChakra(actor, actor.maxChakra * 0.12);
       actor.hp -= mDmg;
-      if (!actor.infiniteChakra) actor.chakra = Math.max(0, actor.chakra - cBurn);
       this.pushEvent({
         actorSide: defender.side,
         targetSide: actor.side,
         type: 'chakra',
         vfx: 'illusion',
-        value: mDmg,
-        floatingText: `奈落 -${mDmg}HP/-${cBurn}藍`,
+        value: drain.loss,
+        floatingText: `奈落 -${mDmg}HP · ${drain.popup}`,
         floatingColor: '#ec407a',
-        logText: `👁️ 【${actor.name}】深陷奈落幻觉，流失 ${mDmg} 生命与 ${cBurn} 查克拉！`,
+        logText: `👁️ 【${actor.name}】深陷奈落幻觉，流失 ${mDmg} 点生命，${drain.log}！`,
       });
       if (this.checkDeathAndRelay()) return;
     }
@@ -1168,27 +1178,27 @@ export class LiveBattleSession {
               logText: `🩸 【${actor.name}】发动【暗杀术】，${vamp ? `汲取了 ${vamp} 点生命` : noDrain}！`,
             });
           } else if (chosenActive.id === 'eight_trigrams' && dealt > 0) {
-            const burn = Math.round(defender.maxChakra * 0.18);
-            if (!defender.infiniteChakra) defender.chakra = Math.max(0, defender.chakra - burn);
+            const drain = drainChakra(defender, defender.maxChakra * 0.18);
             defender.status.doubleChakraTurns = 2;
             this.pushEvent({
               actorSide: actor.side,
               targetSide: defender.side,
               type: 'chakra',
-              floatingText: `封穴 -${burn}查克拉!`,
+              value: drain.loss,
+              floatingText: `封穴 ${drain.popup}`,
               floatingColor: '#64b5f6',
-              logText: `☯️ 【八卦六十四掌】封锁穴道，震散【${defender.name}】${burn} 查克拉且耗蓝翻倍！`,
+              logText: `☯️ 【八卦六十四掌】封锁【${defender.name}】的穴道，${drain.log}，技能消耗翻倍！`,
             });
           } else if (chosenActive.id === 'chakra_blade' && dealt > 0) {
-            const cutCk = Math.round(defender.chakra * 0.2);
-            if (!defender.infiniteChakra) defender.chakra = Math.max(0, defender.chakra - cutCk);
+            const drain = drainChakra(defender, defender.chakra * 0.2);
             this.pushEvent({
               actorSide: actor.side,
               targetSide: defender.side,
               type: 'chakra',
-              floatingText: `手术刀 -${cutCk}蓝`,
+              value: drain.loss,
+              floatingText: `手术刀 ${drain.popup}`,
               floatingColor: '#4dd0e1',
-              logText: `🔪 【查克拉手术刀】斩断了【${defender.name}】${cutCk} 点查克拉！`,
+              logText: `🔪 【查克拉手术刀】命中【${defender.name}】，${drain.log}！`,
             });
           } else if (chosenActive.id === 'five_elements_seal' && dealt > 0) {
             defender.status.fiveSealTurns = 2;

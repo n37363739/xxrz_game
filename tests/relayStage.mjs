@@ -329,6 +329,27 @@ try {
     if (frame >= 38) assert.match(banner.text, /尾兽之心/);
   }
   console.log('Recovery popup and HUD timing passed');
+
+  // A pending wind follow-up must not defer the chakra bar or leak its damage.
+  const makeDrainer = side => ({
+    ...makeHealer(side), chakra: side === 'right' ? 3 : 100, maxChakra: 100,
+    skills: side === 'left' ? ['eight_trigrams', 'gale_palm'] : [],
+  });
+  BattleStage({ title: 'drain', bgType: 'forest_arena', initialSpeed: 1,
+    leftTeam: [makeDrainer('left')], rightTeam: [makeDrainer('right')], onComplete: () => assert.fail('early finish') });
+  canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+  let firstHp;
+  for (let frame = 1; frame <= 51; frame++) {
+    labels = [];
+    nextFrame(frame * 1000 / 60);
+    if (frame < 44) continue;
+    assert.equal(hud.right.chakra, frame < 45 ? 3 : 0);
+    assert.equal(labels.some(t => t.includes('-3查克拉')), frame >= 45);
+    if (frame === 45) firstHp = hud.right.hp;
+    if (frame >= 45 && frame < 51) assert.equal(hud.right.hp, firstHp);
+    if (frame === 51) assert.ok(hud.right.hp < firstHp);
+  }
+  console.log('Chakra drain and follow-up timing passed');
 } finally {
   Math.random = random;
   await server.close();

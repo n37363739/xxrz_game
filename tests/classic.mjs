@@ -108,6 +108,41 @@ try {
       }
     }
 
+    // A drain can never remove more chakra than the target has.
+    Math.random = () => 0;
+    for (const side of ['left', 'right']) {
+      for (const skill of ['eight_trigrams', 'chakra_blade', 'death_mirage']) {
+        const mirage = skill === 'death_mirage';
+        for (const [balance, infinite] of [[100, false], [3, false], [1, false], [0, false], [100, true]]) {
+          const make = team => ({
+            ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+            hp: 5000, maxHp: 5000, maxChakra: 100, chakra: team === side ? balance : 100,
+            infiniteChakra: team === side && infinite, speed: (team === side) === mirage ? 8 : 1,
+            skills: team === side || mirage ? [] : [skill], petId: null,
+          });
+          const duel = new LiveBattleSession([make('left')], [make('right')]);
+          duel.stepTick();
+          if (mirage) duel[side].status.mirageTurns = 1;
+          const drain = duel.stepTick().find(e => e.type === 'chakra');
+          const loss = infinite ? 0 : skill === 'chakra_blade' ? Math.round(balance / 5)
+            : Math.min(balance, mirage ? 12 : 18);
+          const where = [side, skill, balance, infinite].join('/');
+          assert.equal(duel[side].chakra, balance - loss, where);
+          assert.equal(drain[side + 'Chakra'], balance - loss, where);
+          assert.equal(drain.value, loss, where);
+          if (loss) {
+            assert.ok(drain.floatingText.includes('-' + loss + '查克拉'), where);
+            assert.ok(drain.logText.includes(' ' + loss + ' 点查克拉'), where);
+          } else {
+            assert.doesNotMatch(drain.floatingText, /-\d+查克拉/, where);
+            assert.match(drain.logText, /查克拉未减少/, where);
+          }
+          if (mirage) assert.equal(duel[side].hp, 4650, where);
+          if (skill === 'eight_trigrams') assert.equal(duel[side].status.doubleChakraTurns, 2, where);
+        }
+      }
+    }
+
     // Capped recovery must report actual HP gained, including a full-health
     // proc that can still cleanse or restore chakra.
     Math.random = () => 0;
