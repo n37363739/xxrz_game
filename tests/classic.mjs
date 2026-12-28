@@ -30,6 +30,15 @@ try {
   assert.deepEqual(contactFrames([damage('fire'), { type: 'skill_banner' }, damage('wind'), ko, { type: 'relay' }]),
     [13, 13, 16, 16, 17]);
   assert.deepEqual(contactFrames([damage('thunder'), { type: 'dodge' }]), [0, 0]);
+  // A pet strike follows the owner's hit. Its burn and KO share contact.
+  const petHit = damage('pet');
+  const burn = { type: 'chakra' };
+  const relay = { type: 'relay' };
+  assert.deepEqual(contactFrames([damage('slash'), petHit, burn, ko, relay]), [7, 13, 13, 13, 17]);
+  assert.deepEqual(contactFrames([damage('fire'), petHit, burn]), [13, 16, 16]);
+  assert.deepEqual(contactFrames([damage('slash'), damage('wind'), petHit, ko, relay]), [7, 13, 16, 16, 17]);
+  assert.deepEqual(contactFrames([damage('fire'), damage('wind'), petHit, ko, relay]), [13, 16, 16, 16, 17]);
+  assert.deepEqual(contactFrames([damage('slash'), { type: 'heal', vfx: 'pet' }]), [7, 7]);
   const { createInitialGameState, migrateClassicSave, saveGameToLocal, loadGameFromLocal } = await load('engine/saveSystem');
   const { openArenaJar } = await load('engine/arenaJar');
   const { canUseMaterials, getSynthesisPreview, consumeSynthesisMaterials, computePlayerStats } = await load('engine/statsAndSynth');

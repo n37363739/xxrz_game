@@ -333,21 +333,33 @@ try {
   console.log('Recovery popup and HUD timing passed');
 
   for (const petId of ['bat_pet', 'ice_dragon_pet']) {
-    BattleStage({ title: petId, bgType: 'forest_arena', initialSpeed: 1,
-      leftTeam: [{ ...makeHealer('left'), skills: [], petId }],
-      rightTeam: [{ ...makeHealer('right'), chakra: 3, maxChakra: 100, infiniteChakra: false }],
-      onComplete: () => assert.fail('early finish') });
-    canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
-    for (let frame = 1; frame <= 46; frame++) {
-      labels = [];
-      nextFrame(frame * 1000 / 60);
-      if (frame < 44) continue;
-      assert.equal(hud.right.chakra, frame < 45 ? 3 : 0, petId);
-      assert.equal(labels.some(t => t.includes('-3查克拉')), frame >= 45, petId);
-      assert.equal(labels.some(t => /超音波噬咬|龙息烈焰吐息/.test(t)), frame >= 45, petId);
+    for (const attacker of ['left', 'right']) {
+      const target = attacker === 'left' ? 'right' : 'left';
+      const make = side => ({
+        ...makeHealer(side), hp: 1000, skills: [], speed: side === attacker ? 8 : 1,
+        petId: side === attacker ? petId : null, chakra: 3, maxChakra: 100, infiniteChakra: false,
+      });
+      BattleStage({ title: petId, bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      let afterSlash;
+      for (let frame = 1; frame <= 52; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 44) continue;
+        const where = [petId, attacker, frame].join('/');
+        const landed = frame >= 51;
+        const { hp, chakra } = hud[target];
+        assert.equal(hp < 1000, frame >= 45, where);
+        if (frame === 45) afterSlash = hp;
+        if (frame >= 45) assert.equal(hp < afterSlash, landed, where);
+        assert.equal(chakra, landed ? 0 : 3, where);
+        assert.equal(labels.some(t => t.includes('-3查克拉')), landed, where);
+        assert.equal(labels.some(t => /超音波噬咬|龙息烈焰吐息/.test(t)), landed, where);
+      }
     }
   }
-  console.log('Pet damage and chakra popups match the HUD');
+  console.log('Pet strike and burn follow the slash in both directions');
 
   // A pending wind follow-up must not defer the chakra bar or leak its damage.
   const makeDrainer = side => ({

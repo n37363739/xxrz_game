@@ -47,7 +47,10 @@ export function contactFrames(events: readonly { type: string; vfx?: string; int
         : projectile ? 13 : 0;
       // Counters and follow-ups need a visible flight after the triggering hit.
       // Leave frame 17 for a possible relay, even after a long-range opener.
-      const earliest = projectile ? Math.min(16, frame + 3) : frame;
+      // Give the pet a separate impact when there is room. Its chakra
+      // change and KO inherit this frame, even in a crowded combo.
+      const gap = vfx === 'pet' && type === 'damage' ? 6 : projectile ? 3 : 0;
+      const earliest = Math.min(16, frame + gap);
       frame = Math.max(frame, travel, earliest);
     }
     if (type === 'relay') frame = 17;
