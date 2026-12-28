@@ -332,6 +332,23 @@ try {
   }
   console.log('Recovery popup and HUD timing passed');
 
+  for (const petId of ['bat_pet', 'ice_dragon_pet']) {
+    BattleStage({ title: petId, bgType: 'forest_arena', initialSpeed: 1,
+      leftTeam: [{ ...makeHealer('left'), skills: [], petId }],
+      rightTeam: [{ ...makeHealer('right'), chakra: 3, maxChakra: 100, infiniteChakra: false }],
+      onComplete: () => assert.fail('early finish') });
+    canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+    for (let frame = 1; frame <= 46; frame++) {
+      labels = [];
+      nextFrame(frame * 1000 / 60);
+      if (frame < 44) continue;
+      assert.equal(hud.right.chakra, frame < 45 ? 3 : 0, petId);
+      assert.equal(labels.some(t => t.includes('-3查克拉')), frame >= 45, petId);
+      assert.equal(labels.some(t => /超音波噬咬|龙息烈焰吐息/.test(t)), frame >= 45, petId);
+    }
+  }
+  console.log('Pet damage and chakra popups match the HUD');
+
   // A pending wind follow-up must not defer the chakra bar or leak its damage.
   const makeDrainer = side => ({
     ...makeHealer(side), chakra: side === 'right' ? 3 : 100, maxChakra: 100,

@@ -1377,11 +1377,8 @@ export class LiveBattleSession {
           const mult = pet.rarity === 'orange' ? 1.3 : 0.9;
           const pDmg = Math.max(1, Math.round(actor.minAtk * mult));
           defender.hp -= pDmg;
-          if (pet.aidEffect === 'chakra_burn' || pet.aidEffect === 'fire_breath') {
-            if (!defender.infiniteChakra) {
-              defender.chakra = Math.max(0, defender.chakra - Math.round(defender.maxChakra * 0.1));
-            }
-          }
+          const drain = pet.aidEffect === 'chakra_burn' || pet.aidEffect === 'fire_breath'
+            ? drainChakra(defender, defender.maxChakra * 0.1) : null;
           this.pushEvent({
             actorSide: actor.side,
             targetSide: defender.side,
@@ -1392,6 +1389,17 @@ export class LiveBattleSession {
             floatingColor: '#ffcc80',
             logText: `${pet.emoji} 灵宠【${pet.name}】扑击释放【${pet.aidSkillName}】，轰出 ${pDmg} 点伤害！`,
           });
+          if (drain) {
+            this.pushEvent({
+              actorSide: actor.side,
+              targetSide: defender.side,
+              type: 'chakra',
+              value: drain.loss,
+              floatingText: drain.popup,
+              floatingColor: '#64b5f6',
+              logText: `【${pet.aidSkillName}】命中【${defender.name}】，${drain.log}！`,
+            });
+          }
           if (this.checkDeathAndRelay() && pairEnded()) return;
         }
       }

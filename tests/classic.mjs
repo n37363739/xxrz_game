@@ -200,6 +200,37 @@ try {
       assert.equal(duel.left.hp, 4450);
     }
 
+    // Pet burns report actual loss without converting ordinary pet hits into drains.
+    Math.random = () => 0;
+    for (const side of ['left', 'right']) {
+      for (const petId of ['bat_pet', 'ice_dragon_pet', 'vulture_pet']) {
+        for (const [chakra, infinite] of [[100, false], [3, false], [0, false], [100, true]]) {
+          const make = team => ({
+            ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+            hp: 5000, maxHp: 5000, maxChakra: 100, chakra, infiniteChakra: infinite,
+            speed: team === side ? 1 : 8, skills: [], petId: team === side ? null : petId,
+          });
+          const duel = new LiveBattleSession([make('left')], [make('right')]);
+          duel.stepTick();
+          const events = duel.stepTick();
+          const hit = events.find(e => e.type === 'damage' && e.vfx === 'pet');
+          const burns = petId !== 'vulture_pet';
+          const loss = burns && !infinite ? Math.min(10, chakra) : 0;
+          const where = [side, petId, chakra, infinite].join('/');
+          assert.equal(hit[side + 'Chakra'], chakra - loss, where);
+          const drains = events.filter(e => e.type === 'chakra');
+          assert.equal(drains.length, Number(burns), where);
+          if (!burns) continue;
+          const [drain] = drains;
+          assert.equal(drain.targetSide, side, where);
+          assert.equal(drain.actorSide, hit.actorSide, where);
+          assert.equal(drain.value, loss, where);
+          assert.ok(drain.floatingText.includes(loss ? '-' + loss + '查克拉' : '查克拉未减少'), where);
+          assert.ok(drain.logText.includes(loss ? '损失 ' + loss + ' 点查克拉' : '查克拉未减少'), where);
+        }
+      }
+    }
+
     // A drain can never remove more chakra than the target has.
     Math.random = () => 0;
     for (const side of ['left', 'right']) {
