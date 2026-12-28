@@ -273,10 +273,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         else anim.rightDash = 0;
       }
       const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
-      // Pet aid shares an event tag with attacks. Only actual recovery
-      // gets a healing ring; a full-health notice needs just the text.
-      const petHeal = ev.vfx === 'pet' && ev.type === 'heal';
-      const effect = petHeal ? (ev.value ? 'heal' : undefined) : ev.vfx;
+      // A full-health notice needs only text. Preserve separate cleanse effects.
+      const recovery = ev.type === 'heal' && (ev.vfx === 'pet' || ev.vfx === 'heal');
+      const effect = recovery ? (ev.value ? 'heal' : undefined) : ev.vfx;
       if (effect && (!missed || projectile)) {
         // A counter or follow-up starts at the preceding contact, from the
         // attacker's actual position at that point in the dash.
@@ -304,7 +303,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       anim.popups.push({
         freezeNotice: !!ev.frozenTurns,
         // Bind to this dash only, so old numbers never follow a later attack.
-        recoveryDashStart: petHeal && anim[`${targetSide}Dash`] === 0 ? anim.clock.frame : undefined,
+        recoveryDashStart: recovery && anim[`${targetSide}Dash`] === 0 ? anim.clock.frame : undefined,
         id: anim.nextId++,
         targetSide, targetIndex,
         x: targetX + ((anim.nextId % 3) - 1) * 22,
@@ -449,6 +448,26 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.beginPath();
             ctx.ellipse(0, 0, 50 + age * 3, 68, 0, Math.PI * 0.72, Math.PI * 1.28);
             ctx.stroke();
+          } else if (vfx.type === 'ambush') {
+            // A bright diagonal cut and a shorter return stroke, mirrored for the right side.
+            ctx.translate(vfx.toX, cy);
+            ctx.scale(direction, 1);
+            ctx.globalAlpha = (1 - p) ** 2;
+            ctx.shadowColor = '#832fc4';
+            ctx.shadowBlur = 8;
+            ctx.lineCap = 'round';
+            for (const sign of [1, -1]) {
+              const reach = (sign === 1 ? 56 : 38) + 26 * p;
+              ctx.beginPath();
+              ctx.moveTo(-reach + 44 * p, -sign * reach * 0.75);
+              ctx.quadraticCurveTo(0, sign * 8, reach, sign * reach * 0.75);
+              ctx.lineWidth = (vfx.critical ? 10 : 7) * (1 - p);
+              ctx.strokeStyle = vfx.blocked ? '#74dfff' : '#dba6ff';
+              ctx.stroke();
+              ctx.lineWidth = 2 * (1 - p);
+              ctx.strokeStyle = '#fff5ff';
+              ctx.stroke();
+            }
           } else if (vfx.type === 'scalpel') {
             // A fine edge sweeps upward, leaving two short trails that peel apart.
             ctx.translate(vfx.toX, cy);

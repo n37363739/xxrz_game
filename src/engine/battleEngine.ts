@@ -66,6 +66,7 @@ export interface BattleFighter {
 export type BattleVfxType =
   | 'slash'
   | 'scalpel'
+  | 'ambush'
   | 'fire'
   | 'water'
   | 'ice'
@@ -1106,6 +1107,7 @@ export class LiveBattleSession {
     if (chosenActive) {
       spendSkillCost(actor, chosenActive);
       const vfx = chosenActive.id === 'crystal_blade' ? 'ice'
+        : chosenActive.id === 'assassinate' ? 'ambush'
         : chosenActive.id === 'chakra_blade' ? 'scalpel'
         : schoolToVfx(chosenActive.school);
 

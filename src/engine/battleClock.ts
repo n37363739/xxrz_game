@@ -33,7 +33,7 @@ export function dashOffset(age: number) {
 }
 
 export function isMeleeEffect(vfx?: string) {
-  return vfx === 'slash' || vfx === 'taijutsu' || vfx === 'scalpel' || vfx === 'ice';
+  return vfx === 'slash' || vfx === 'taijutsu' || vfx === 'scalpel' || vfx === 'ambush' || vfx === 'ice';
 }
 
 // Preserve engine event order when one turn includes reactions or a relay.

@@ -52,7 +52,7 @@ try {
     for (const side of ['left', 'right']) {
       for (const [skill, vfx, delay] of [
         [null, 'slash', 7], ['lotus', 'taijutsu', 7], ['chakra_blade', 'scalpel', 7],
-        ['crystal_blade', 'ice', 7], ['fireball', 'fire', 13], ['rasengan', 'wind', 13],
+        ['assassinate', 'ambush', 7], ['crystal_blade', 'ice', 7], ['fireball', 'fire', 13], ['rasengan', 'wind', 13],
       ]) {
         const fighter = team => ({
           ...buildEnemyFighter(world.getLasNochesEnemy(1), team),

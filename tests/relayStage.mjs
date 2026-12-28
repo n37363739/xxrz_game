@@ -422,6 +422,52 @@ try {
   }
   console.log('Chakra drain and follow-up timing passed');
 
+  // The ambush closes the gap before damage or life steal becomes visible.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const outcome of ['heal', 'full', 'miss', 'block']) {
+      // Cast, accuracy, damage, critical, block.
+      const rolls = [0, outcome === 'miss' ? .999 : 0, .5, .999, outcome === 'block' ? 0 : .999];
+      Math.random = () => rolls.shift() ?? 0;
+      const hp = outcome === 'full' ? 1000 : 997;
+      const make = team => ({
+        ...makeHealer(team), hp: team === side ? hp : 1000, hit: 0, dodge: 0,
+        speed: team === side ? 8 : 1, skills: team === side ? ['assassinate'] : [],
+      });
+      let edge, ringX, popupX;
+      const canvas = new Proxy({
+        stroke() { if (this.strokeStyle === (outcome === 'block' ? '#74dfff' : '#dba6ff')) edge = true; },
+        arc(x) { if (this.strokeStyle === 'rgba(105, 240, 174, 0.85)') ringX = x; },
+        fillText(text, x) {
+          if (/暗杀吸血 \+3|暗杀术 · 生命已满/.test(text)) popupX = x;
+          labels.push(text);
+        },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'ambush', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      for (let frame = 1; frame <= 55; frame++) {
+        labels = [];
+        edge = false;
+        ringX = popupX = undefined;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, outcome, frame].join('/');
+        const landed = frame >= 45 && outcome !== 'miss';
+        const x = globalThis.stageHooks[side + 'X'];
+        assert.equal(hud[target].hp < 1000, landed, where);
+        assert.equal(hud[side].hp, landed ? 1000 : hp, where);
+        if (frame === 45) assert.equal(x, side === 'left' ? 545 : 315, where);
+        assert.equal(edge, landed, where);
+        assert.equal(labels.some(t => t.includes('MISS')), frame >= 45 && outcome === 'miss', where);
+        assert.equal(ringX, landed && hp < 1000 ? x : undefined, where);
+        if (landed) assert.ok(Math.abs(popupX - x) <= 22, where);
+        else assert.equal(popupX, undefined, where);
+      }
+    }
+  }
+  console.log('Ambush contact, life steal and dodge passed in both directions');
+
   // A medical-school attack should close the gap, never paint a heal ring,
   // and apply both losses only when its edge reaches the opponent.
   for (const side of ['left', 'right']) {
