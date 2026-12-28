@@ -21,6 +21,7 @@ interface EffectTarget {
 
 interface FloatingPopup extends EffectTarget {
   freezeNotice: boolean;
+  recoveryDashStart?: number;
   id: number;
   x: number;
   y: number;
@@ -272,7 +273,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         else anim.rightDash = 0;
       }
       const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
-      if (ev.vfx && (!missed || projectile)) {
+      // Pet aid shares an event tag with attacks. Only actual recovery
+      // gets a healing ring; a full-health notice needs just the text.
+      const petHeal = ev.vfx === 'pet' && ev.type === 'heal';
+      const effect = petHeal ? (ev.value ? 'heal' : undefined) : ev.vfx;
+      if (effect && (!missed || projectile)) {
         // A counter or follow-up starts at the preceding contact, from the
         // attacker's actual position at that point in the dash.
         const launch = projectile && (contact || missed) ? (delays[index - 1] ?? 0) : 0;
@@ -281,7 +286,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         anim.vfxs.push({
           id: anim.nextId++,
           targetSide, targetIndex,
-          type: ev.vfx,
+          type: effect,
           skillId: ev.skillId,
           fromX: actorX + (sourceSide === 'left' ? offset : -offset),
           toX: targetX,
@@ -298,6 +303,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       anim.popups.push({
         freezeNotice: !!ev.frozenTurns,
+        // Bind to this dash only, so old numbers never follow a later attack.
+        recoveryDashStart: petHeal && anim[`${targetSide}Dash`] === 0 ? anim.clock.frame : undefined,
         id: anim.nextId++,
         targetSide, targetIndex,
         x: targetX + ((anim.nextId % 3) - 1) * 22,
@@ -563,7 +570,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.strokeStyle = 'rgba(105, 240, 174, 0.85)';
             ctx.lineWidth = 3.5;
             ctx.beginPath();
-            ctx.arc(vfx.toX, cy + 10, 34 * p + 12, 0, Math.PI * 2);
+            ctx.arc(vfx.targetSide === 'left' ? leftX : rightX, cy + 10, 34 * p + 12, 0, Math.PI * 2);
             ctx.stroke();
           } else {
             // Slash / Seal / Illusion arc
@@ -586,9 +593,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           ctx.textAlign = 'center';
           ctx.lineWidth = 4;
           ctx.strokeStyle = 'rgba(12, 12, 18, 0.9)';
-          ctx.strokeText(pop.text, pop.x, pop.y);
+          const shift = pop.recoveryDashStart === undefined ? 0
+            : dashOffset(anim.clock.frame - pop.recoveryDashStart);
+          const x = pop.x + (pop.targetSide === 'left' ? shift : -shift);
+          ctx.strokeText(pop.text, x, pop.y);
           ctx.fillStyle = pop.color;
-          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.fillText(pop.text, x, pop.y);
           ctx.restore();
         });
       }

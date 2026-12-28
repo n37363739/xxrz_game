@@ -36,6 +36,7 @@ const server = await createServer({
         + `
 function drawChibiFighterCanvas(...args) {
           const [, , , , facingRight, , options] = args;
+          globalThis.stageHooks[facingRight ? 'leftX' : 'rightX'] = args[1];
           if (options.isSubLog) globalThis.stageHooks.logSide = facingRight ? 'left' : 'right';
           if (options.isAttacking) globalThis.stageHooks.attacker = facingRight ? 'left' : 'right';
           if (options.isHit) globalThis.stageHooks.hits.push(facingRight ? 'left' : 'right');
@@ -331,6 +332,45 @@ try {
     if (frame >= 38) assert.match(banner.text, /尾兽之心/);
   }
   console.log('Recovery popup and HUD timing passed');
+
+  // Recovery belongs to the moving fighter, not the empty starting spot.
+  for (const side of ['left', 'right']) {
+    for (const petId of ['riceball_pet', 'sunflower_pet', 'katsuyu_pet']) {
+      for (const hp of [997, 1000]) {
+        const make = team => ({
+          ...makeHealer(team), hp, speed: team === side ? 8 : 1, skills: [],
+          petId: team === side ? petId : null,
+        });
+        let ringX, textX, slash;
+        const canvas = new Proxy({
+          arc(x, y, radius, start, end) {
+            if (this.strokeStyle === 'rgba(105, 240, 174, 0.85)') ringX = x;
+            if (radius === 34 && start === -0.8 && end === 1.3) slash = true;
+          },
+          fillText(text, x) {
+            if (text.includes(hp === 997 ? '+3' : '生命已满')) textX = x;
+          },
+        }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+        BattleStage({ title: petId, bgType: 'forest_arena', initialSpeed: 1,
+          leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+        canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+        for (let frame = 1; frame <= 56; frame++) {
+          ringX = textX = undefined;
+          slash = false;
+          nextFrame(frame * 1000 / 60);
+          if (frame < 44) continue;
+          const where = [side, petId, hp, frame].join('/');
+          const x = globalThis.stageHooks[side + 'X'];
+          assert.equal(hud[side].hp, frame < 45 ? hp : 1000, where);
+          if (frame < 45) assert.equal(textX, undefined, where);
+          else assert.ok(Math.abs(textX - x) <= 22, where + ' popup=' + textX + ' owner=' + x);
+          assert.equal(ringX, frame >= 45 && hp < 1000 ? x : undefined, where);
+          assert.equal(slash, false, where);
+        }
+      }
+    }
+  }
+  console.log('Pet recovery follows the owner through dash and return');
 
   for (const petId of ['bat_pet', 'ice_dragon_pet']) {
     for (const attacker of ['left', 'right']) {
