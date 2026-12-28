@@ -109,6 +109,45 @@ try {
       }
     }
 
+    // Land the main attack and defend only against its follow-up. A cast
+    // still costs chakra, but a fully intercepted strike grants no bonus.
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      for (const [skill, cost] of [['earth_prison', 15], ['puppet', 22], ['thunderfall', 28], ['gale_palm', 24]]) {
+        for (const defense of ['substitution', 'prayer', 'mud_wall', null]) {
+          // Exact cost: a premature drain would prevent the defense itself.
+          const defendedCost = { substitution: 32, prayer: 42, mud_wall: 34 }[defense] ?? 0;
+          const balance = defense && defense !== 'mud_wall' ? defendedCost : 100;
+          const make = team => ({
+            ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+            hp: 5000, maxHp: 5000, chakra: team === side ? 100 : balance, maxChakra: 100, infiniteChakra: false,
+            speed: team === side ? 8 : 1, hit: 0, dodge: 0, petId: null,
+            skills: team === side ? [skill] : defense ? [defense] : [],
+          });
+          const duel = new LiveBattleSession([make('left')], [make('right')]);
+          duel.stepTick();
+          // Basic accuracy, damage, crit, block, then fail the first defense roll.
+          const rolls = [0, 0, .99, .99, ...(defense ? [.99] : [])];
+          Math.random = () => rolls.shift() ?? 0;
+          const events = duel.stepTick();
+          const where = [side, skill, defense].join('/');
+          const blocked = defense === 'substitution' || defense === 'prayer';
+          const stolen = !blocked && skill === 'earth_prison' ? 12 : 0;
+          const actor = duel[side], target = duel[other];
+          assert.equal(events[0].type, 'damage', where);
+          assert.equal(events[1].skillId, skill, where);
+          assert.equal(events.some(e => e.interceptedFrom === side), blocked, where);
+          assert.equal(target.hp === 5000 - events[0].value, blocked, where);
+          assert.equal(actor.chakra, 100 - cost + stolen, where);
+          assert.equal(target.chakra, balance - defendedCost - stolen, where);
+          assert.equal(target.status.poisonTurns, !blocked && skill === 'puppet' ? 3 : 0, where);
+          assert.equal(target.status.paralyzeTurns, !blocked && skill === 'thunderfall' ? 1 : 0, where);
+          assert.equal(actor.atb, !blocked && skill === 'gale_palm' ? 27 : 12, where);
+          assert.ok(actor.cooldowns[skill] > 0, where);
+        }
+      }
+    }
+
     // Full interception must gate the same follow-ups as a missed main hit.
     // Partial mitigation still leaves a valid hit, and pets act independently.
     Math.random = () => 0;

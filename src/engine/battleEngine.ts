@@ -454,6 +454,7 @@ export class LiveBattleSession {
       isBlocked?: boolean;
       noReflect?: boolean;
       doesNotBreakFreeze?: boolean;
+      onConnect?: () => void;
     }
   ): number {
     if (this.finished) return 0;
@@ -520,6 +521,9 @@ export class LiveBattleSession {
       return 0;
     }
 
+    // Full defenses have passed. Apply on-hit effects before mitigation,
+    // damage snapshots and any subsequent cleansing or relay.
+    options?.onConnect?.();
     let finalDmg = rawDmg;
 
     // 2) Mud Wall (65% damage reduction + reflect)
@@ -1324,21 +1328,25 @@ export class LiveBattleSession {
             continue;
           }
 
-          if (sk.id === 'earth_prison') {
-            const steal = Math.min(defender.chakra, Math.round(defender.maxChakra * 0.12));
-            if (!defender.infiniteChakra) defender.chakra -= steal;
-            actor.chakra = Math.min(actor.maxChakra, actor.chakra + steal);
-          } else if (sk.id === 'puppet') {
-            defender.status.poisonTurns = 3;
-          } else if (sk.id === 'thunderfall' && Math.random() < 0.5) {
-            defender.status.paralyzeTurns = 1;
-          } else if (sk.id === 'gale_palm') {
-            actor.atb = Math.min(100, actor.atb + 15);
-          }
+          // Preserve the roll order relative to defense activation.
+          const paralyze = sk.id === 'thunderfall' && Math.random() < 0.5;
           this.applyDamageWithReactions(actor, defender, res.dmg, sk.name, vfx, {
             isCrit: res.isCrit,
             isBlocked: res.isBlocked,
             doesNotBreakFreeze: sk.id === 'puppet',
+            onConnect: () => {
+              if (sk.id === 'earth_prison') {
+                const steal = Math.min(defender.chakra, Math.round(defender.maxChakra * 0.12));
+                if (!defender.infiniteChakra) defender.chakra -= steal;
+                actor.chakra = Math.min(actor.maxChakra, actor.chakra + steal);
+              } else if (sk.id === 'puppet') {
+                defender.status.poisonTurns = 3;
+              } else if (paralyze) {
+                defender.status.paralyzeTurns = 1;
+              } else if (sk.id === 'gale_palm') {
+                actor.atb = Math.min(100, actor.atb + 15);
+              }
+            },
           });
           if (pairEnded()) return;
         }
