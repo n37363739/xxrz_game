@@ -422,6 +422,51 @@ try {
   }
   console.log('Chakra drain and follow-up timing passed');
 
+  // Palm charge follows the attacker. The discharge only appears on contact.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const outcome of ['hit', 'combo', 'miss', 'prayer', 'substitution']) {
+      const rolls = [0, outcome === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const make = team => ({
+        ...makeHealer(team), hp: 5000, maxHp: 5000, hit: 0, dodge: 0,
+        speed: team === side ? 8 : 1,
+        skills: team === side ? (outcome === 'combo' ? ['chidori', 'gale_palm'] : ['chidori'])
+            : ['prayer', 'substitution'].includes(outcome) ? [outcome] : [],
+      });
+      let palm, discharge, overhead;
+      const canvas = new Proxy({
+        arc(x) { if (this.fillStyle === '#8efaff') palm = x; },
+        stroke() {
+          if (this.strokeStyle === '#b1fcff') discharge = true;
+          if (this.strokeStyle === '#d2f5ff') overhead = true;
+        },
+        fillText(text) { labels.push(text); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'thrust', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      for (let frame = 1; frame <= 48; frame++) {
+        labels = [];
+        palm = undefined;
+        discharge = overhead = false;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 37) continue;
+        const where = [side, outcome, frame].join('/');
+        const hit = (outcome === 'hit' || outcome === 'combo') && frame >= 45;
+        assert.equal(hud[target].hp < 5000, hit, where);
+        assert.equal(hud[target].status.paralyzeTurns, hit ? 2 : 0, where);
+        assert.equal(labels.some(t => t.includes('麻痹')), hit, where);
+        assert.equal(labels.some(t => t.includes('MISS')), outcome === 'miss' && frame >= 45, where);
+        const hand = globalThis.stageHooks[side + 'X'] + (side === 'left' ? 35 : -35);
+        assert.equal(palm, frame >= 38 && frame < 45 ? hand : undefined, where);
+        assert.equal(discharge, hit, where);
+        assert.equal(overhead, false, where);
+      }
+    }
+  }
+  console.log('Lightning thrust charge, hit, dodge and defenses passed');
+
   // The ambush closes the gap before damage or life steal becomes visible.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';

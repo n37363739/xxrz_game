@@ -162,15 +162,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const { events, last } = anim.pending.shift()!;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
-        if (event.frozenTurns !== undefined) {
-          // The final snapshot may already include a later hit's thaw.
+        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined) {
+          // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
-          anim.visible = {
-            ...anim.visible,
-            [side]: { ...fighter, status: { ...fighter.status, frozenTurns: event.frozenTurns } },
-          };
-          if (!event.frozenTurns) {
+          const status = { ...fighter.status };
+          if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
+          if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
+          anim.visible = { ...anim.visible, [side]: { ...fighter, status } };
+          if (event.frozenTurns === 0) {
             anim.popups = anim.popups.filter(p => !p.freezeNotice || p.targetSide !== side || p.delay > 0);
             anim.vfxs = anim.vfxs.filter(fx => fx.type !== 'ice' || fx.targetSide !== side || fx.age < 0);
           }
@@ -276,7 +276,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       // A full-health notice needs only text. Preserve separate cleanse effects.
       const recovery = ev.type === 'heal' && (ev.vfx === 'pet' || ev.vfx === 'heal');
       const effect = recovery ? (ev.value ? 'heal' : undefined) : ev.vfx;
-      if (effect && (!missed || projectile)) {
+      if (effect && (!missed || projectile || effect === 'boltThrust')) {
         // A counter or follow-up starts at the preceding contact, from the
         // attacker's actual position at that point in the dash.
         const launch = projectile && (contact || missed) ? (delays[index - 1] ?? 0) : 0;
@@ -415,7 +415,34 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         // 3. Draw Active Jutsu VFX
         anim.vfxs = anim.vfxs.filter((vfx) => vfx.age < vfx.flightFrames + 5);
         anim.vfxs.forEach((vfx) => {
-          if (vfx.age < 0) return;
+          if (vfx.age < 0) {
+            // Charge at the moving hand even when the opponent will evade.
+            if (vfx.type === 'boltThrust') {
+              const left = vfx.targetSide === 'right';
+              const x = left ? leftX + 35 : rightX - 35;
+              const y = vfx.y - 26;
+              const r = 12 + vfx.age;
+              ctx.save();
+              ctx.shadowColor = '#39aaff';
+              ctx.shadowBlur = 14;
+              ctx.fillStyle = '#8efaff';
+              ctx.beginPath();
+              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#e3fdff';
+              ctx.lineWidth = 2;
+              for (let i = 0; i < 5; i++) {
+                const a = i * Math.PI * 2 / 5 + vfx.age * 0.7;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + r * 1.6 * Math.cos(a), y + r * 1.6 * Math.sin(a));
+                ctx.lineTo(x + r * 3 * Math.cos(a + .4), y + r * 3 * Math.sin(a + .4));
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+            return;
+          }
           // Keep the five-frame fade and the miss arc for shorter flights.
           const p = (vfx.age < vfx.flightFrames
             ? 13 * (vfx.age / vfx.flightFrames)
@@ -516,6 +543,28 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.beginPath();
             ctx.arc(cx, cy, rad, 0, Math.PI * 2);
             ctx.fill();
+          } else if (vfx.type === 'boltThrust') {
+            if (!vfx.missed && vfx.skillId !== 'substitution') {
+              ctx.translate(vfx.toX, cy);
+              ctx.scale(direction, 1);
+              ctx.shadowColor = '#258fff';
+              ctx.shadowBlur = 12;
+              ctx.strokeStyle = '#b1fcff';
+              ctx.globalAlpha = (1 - p) ** 2;
+              for (const sign of [-1, 0, 1]) {
+                const spread = sign * (30 + 46 * p);
+                ctx.lineWidth = (sign ? 2 : 6) * (1 - p);
+                ctx.beginPath();
+                ctx.moveTo(-65 + p * 70, 0);
+                ctx.lineTo(-17, spread * .45);
+                ctx.lineTo(-26, spread * .15);
+                ctx.lineTo(6, 0);
+                ctx.lineTo(28, spread * .8);
+                ctx.lineTo(24, spread * .4);
+                ctx.lineTo(59 + 26 * p, spread);
+                ctx.stroke();
+              }
+            }
           } else if (vfx.type === 'thunder') {
             ctx.shadowColor = '#429fff';
             ctx.shadowBlur = 14;
@@ -637,6 +686,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.mistTurns > 0) pills.push({ label: '雾隐+闪', color: '#26a69a' });
     if (f.status.invincibleTurns > 0) pills.push({ label: '祈祷无敌', color: '#fbc02d' });
     if (f.status.frozenTurns > 0) pills.push({ label: '冰封', color: '#29b6f6' });
+    if (f.status.paralyzeTurns > 0) pills.push({ label: '麻痹', color: '#168eb5' });
     if (f.status.drunkTurns > 0) pills.push({ label: '醉酒', color: '#42a5f5' });
     if (f.status.poisonTurns > 0) pills.push({ label: '剧毒', color: '#ab47bc' });
     if (f.status.mirageTurns > 0) pills.push({ label: '奈落烧蓝', color: '#ec407a' });

@@ -72,6 +72,7 @@ export type BattleVfxType =
   | 'ice'
   | 'earth'
   | 'thunder'
+  | 'boltThrust'
   | 'wind'
   | 'taijutsu'
   | 'bomb'
@@ -93,6 +94,7 @@ export interface BattleEvent {
   isCrit?: boolean;
   isBlocked?: boolean;
   frozenTurns?: number;
+  paralyzeTurns?: number;
   floatingText: string;
   floatingColor: string;
   logText: string;
@@ -1107,6 +1109,7 @@ export class LiveBattleSession {
     if (chosenActive) {
       spendSkillCost(actor, chosenActive);
       const vfx = chosenActive.id === 'crystal_blade' ? 'ice'
+        : chosenActive.id === 'chidori' ? 'boltThrust'
         : chosenActive.id === 'assassinate' ? 'ambush'
         : chosenActive.id === 'chakra_blade' ? 'scalpel'
         : schoolToVfx(chosenActive.school);
@@ -1179,6 +1182,16 @@ export class LiveBattleSession {
             });
           } else if (chosenActive.id === 'chidori' && dealt > 0) {
             defender.status.paralyzeTurns = 2;
+            this.pushEvent({
+              actorSide: actor.side,
+              targetSide: defender.side,
+              type: 'status',
+              skillId: chosenActive.id,
+              paralyzeTurns: defender.status.paralyzeTurns,
+              floatingText: `麻痹 ${defender.status.paralyzeTurns}回合`,
+              floatingColor: '#8efaff',
+              logText: `【${defender.name}】受到千鸟麻痹，速度与闪避降低 ${defender.status.paralyzeTurns} 回合。`,
+            });
           } else if (chosenActive.id === 'lotus') {
             actor.status.weakDefTurns = 2;
           } else if (chosenActive.id === 'great_strength' && dealt > 0) {
