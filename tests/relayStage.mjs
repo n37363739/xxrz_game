@@ -281,6 +281,45 @@ try {
   }
   console.log('Gale Palm launch and contact passed in both directions');
 
+  // Show both sides of the chakra transfer only on a connected follow-up.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['hit', 'miss', 'prayer', 'substitution']) {
+      const defense = ['prayer', 'substitution'].includes(mode) ? [mode] : [];
+      const rolls = [0, 0, .99, .99, ...(defense.length ? [.99] : []), 0, mode === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, hit: 0, dodge: 0, petId: null, infiniteChakra: false,
+        chakra: team === side ? 100 : 200, maxChakra: team === side ? 100 : 200,
+        speed: team === side ? 8 : 1, skills: team === side ? ['earth_prison'] : defense,
+      });
+      const labels = new Map();
+      const ctx = new Proxy({
+        fillText(text, x) { labels.set(text, x); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'earth', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 54; frame++) {
+        labels.clear();
+        nextFrame(frame * 1000 / 60);
+        if (frame < 44) continue;
+        const where = [side, mode, frame].join('/');
+        const landed = mode === 'hit' && frame >= 45;
+        assert.equal(labels.has('-24查克拉'), landed, where);
+        assert.equal(labels.has('+15查克拉'), landed, where);
+        if (landed) {
+          assert.equal(hud[target].chakra, 176, where);
+          assert.equal(hud[side].chakra, 100, where);
+          assert.equal(labels.get('-24查克拉'), globalThis.stageHooks[target + 'X'], where);
+          assert.equal(labels.get('+15查克拉'), globalThis.stageHooks[side + 'X'], where);
+        }
+      }
+    }
+  }
+  console.log('Earth prison actual chakra loss and recovery passed');
+
   // Trigger only the second defense roll, so the opening slash still lands.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';

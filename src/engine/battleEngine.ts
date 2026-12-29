@@ -100,6 +100,7 @@ export interface BattleEvent {
   frozenTurns?: number;
   paralyzeTurns?: number;
   poisonTurns?: number;
+  chakraTransfer?: { loss: number; gain: number };
   fiveSealTurns?: number;
   reaperSealTurns?: number;
   floatingText: string;
@@ -464,7 +465,7 @@ export class LiveBattleSession {
       isBlocked?: boolean;
       noReflect?: boolean;
       doesNotBreakFreeze?: boolean;
-      onConnect?: () => void;
+      onConnect?: () => BattleEvent['chakraTransfer'];
     }
   ): number {
     if (this.finished) return 0;
@@ -533,7 +534,14 @@ export class LiveBattleSession {
 
     // Full defenses have passed. Apply on-hit effects before mitigation,
     // damage snapshots and any subsequent cleansing or relay.
-    options?.onConnect?.();
+    const chakraTransfer = options?.onConnect?.();
+    let transferLog = '';
+    if (chakraTransfer) {
+      const { loss, gain } = chakraTransfer;
+      const debit = loss ? `损失 ${loss} 点查克拉` : '查克拉未减少';
+      const credit = gain ? `恢复 ${gain} 点查克拉` : '查克拉未增加';
+      transferLog = `【${defender.name}】${debit}，【${attacker.name}】${credit}。`;
+    }
     let finalDmg = rawDmg;
 
     // 2) Mud Wall (65% damage reduction + reflect)
@@ -564,9 +572,10 @@ export class LiveBattleSession {
       isCrit: options?.isCrit,
       isBlocked: options?.isBlocked,
       poisonTurns,
+      chakraTransfer,
       floatingText: `${prefix}-${finalDmg}${poisonNotice}`,
       floatingColor: options?.isCrit ? '#ffca28' : '#ff6e6e',
-      logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害${poisonNotice}！`,
+      logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害${poisonNotice}！${transferLog}`,
     });
 
     // Break freeze if hit by direct normal/non-bomb attack
@@ -1365,8 +1374,11 @@ export class LiveBattleSession {
             onConnect: () => {
               if (sk.id === 'earth_prison') {
                 const steal = Math.min(defender.chakra, Math.round(defender.maxChakra * 0.12));
+                // Immunity and the caster's capacity independently limit the two amounts.
+                const before = actor.chakra;
                 if (!defender.infiniteChakra) defender.chakra -= steal;
                 actor.chakra = Math.min(actor.maxChakra, actor.chakra + steal);
+                return { loss: defender.infiniteChakra ? 0 : steal, gain: actor.chakra - before };
               } else if (sk.id === 'puppet') {
                 defender.status.poisonTurns = 3;
               } else if (paralyze) {

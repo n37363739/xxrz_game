@@ -318,6 +318,22 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         alpha: 1,
         scale: ev.isCrit ? 1.28 : 1.0,
       });
+      if (ev.chakraTransfer) {
+        const { loss, gain } = ev.chakraTransfer;
+        // Separate the two lines vertically while the fighters are within melee range.
+        const common = { delay, freezeNotice: false, alpha: 1, scale: .9 };
+        anim.popups.push({
+          ...common, id: anim.nextId++, targetSide, targetIndex,
+          x: targetX, y: 107, color: '#80cfff',
+          text: loss ? `-${loss}查克拉` : '查克拉未减少',
+        }, {
+          ...common, id: anim.nextId++, targetSide: sourceSide,
+          targetIndex: sourceSide === 'left' ? pair.leftIdx : pair.rightIdx,
+          recoveryDashStart: anim[`${sourceSide}Dash`] === 0 ? anim.clock.frame : undefined,
+          x: actorX, y: 84, color: '#74f5dc',
+          text: gain ? `+${gain}查克拉` : '查克拉未增加',
+        });
+      }
     });
 
     // Empty ticks still refresh the action gauges.

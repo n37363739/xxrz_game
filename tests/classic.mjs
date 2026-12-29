@@ -125,6 +125,33 @@ try {
       }
     }
 
+    // Earth prison can drain more than the caster has room to recover.
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      for (const [max, balance, infinite, loss, gain] of [
+        [100, 100, false, 12, 12], [100, 3, false, 3, 3], [100, 0, false, 0, 0],
+        [200, 200, false, 24, 15], [100, 100, true, 0, 12],
+      ]) {
+        Math.random = () => 0;
+        const make = team => ({
+          ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+          hp: 5000, maxHp: 5000, speed: team === side ? 8 : 1, petId: null,
+          maxChakra: team === side ? 100 : max, chakra: team === side ? 100 : balance,
+          infiniteChakra: team !== side && infinite, skills: team === side ? ['earth_prison'] : [],
+        });
+        const duel = new LiveBattleSession([make('left')], [make('right')]);
+        duel.stepTick();
+        const events = duel.stepTick();
+        const hit = events.findLast(e => e.type === 'damage');
+        const where = [side, max, balance, infinite].join('/');
+        assert.equal(hit[side + 'Chakra'], 85 + gain, where);
+        assert.equal(hit[other + 'Chakra'], balance - loss, where);
+        assert.deepEqual(hit.chakraTransfer, { loss, gain }, where);
+        assert.ok(hit.logText.includes(loss ? '损失 ' + loss + ' 点查克拉' : '查克拉未减少'), where);
+        assert.ok(hit.logText.includes(gain ? '恢复 ' + gain + ' 点查克拉' : '查克拉未增加'), where);
+      }
+    }
+
     // Land the main attack and defend only against its follow-up. A cast
     // still costs chakra, but a fully intercepted strike grants no bonus.
     for (const side of ['left', 'right']) {
@@ -156,6 +183,8 @@ try {
           assert.equal(target.hp === 5000 - events[0].value, blocked, where);
           assert.equal(actor.chakra, 100 - cost + stolen, where);
           assert.equal(target.chakra, balance - defendedCost - stolen, where);
+          assert.deepEqual(events.find(e => e.chakraTransfer)?.chakraTransfer,
+            stolen ? { loss: stolen, gain: stolen } : undefined, where);
           assert.equal(target.status.poisonTurns, !blocked && skill === 'puppet' ? 3 : 0, where);
           assert.equal(target.status.paralyzeTurns, !blocked && skill === 'thunderfall' ? 1 : 0, where);
           assert.equal(actor.atb, !blocked && skill === 'gale_palm' ? 27 : 12, where);
