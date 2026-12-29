@@ -162,13 +162,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const { events, last } = anim.pending.shift()!;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
-        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined) {
+        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.fiveSealTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
           if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
+          if (event.fiveSealTurns !== undefined) status.fiveSealTurns = event.fiveSealTurns;
           anim.visible = { ...anim.visible, [side]: { ...fighter, status } };
           if (event.frozenTurns === 0) {
             anim.popups = anim.popups.filter(p => !p.freezeNotice || p.targetSide !== side || p.delay > 0);
@@ -475,6 +476,34 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.beginPath();
             ctx.ellipse(0, 0, 50 + age * 3, 68, 0, Math.PI * 0.72, Math.PI * 1.28);
             ctx.stroke();
+          } else if (vfx.type === 'sealPalm') {
+            // Five embers close around the imprint, then fade together.
+            if (vfx.skillId !== 'substitution') {
+              ctx.translate(vfx.toX, cy);
+              ctx.scale(direction, 1);
+              const settle = Math.min(1, vfx.age / 6);
+              const radius = 28 + 22 * (1 - settle) ** 2;
+              ctx.rotate(-0.45 * (1 - settle));
+              ctx.globalAlpha = 1 - p * p;
+              ctx.shadowColor = '#f35418';
+              ctx.shadowBlur = 9;
+              ctx.strokeStyle = '#ff873e';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(0, 0, radius - 9, 0, Math.PI * 2);
+              ctx.stroke();
+              for (let i = 0; i < 5; i++) {
+                ctx.fillStyle = '#ffcf64';
+                ctx.beginPath();
+                ctx.arc(0, -radius, 5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(0, -radius + 5);
+                ctx.quadraticCurveTo(12, -radius + 12, 0, -7);
+                ctx.stroke();
+                ctx.rotate(Math.PI * 2 / 5);
+              }
+            }
           } else if (vfx.type === 'ambush') {
             // A bright diagonal cut and a shorter return stroke, mirrored for the right side.
             ctx.translate(vfx.toX, cy);

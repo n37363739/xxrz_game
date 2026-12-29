@@ -471,6 +471,54 @@ try {
   }
   console.log('Chakra drain and follow-up timing passed');
 
+  // A seal lands with the palm, not at cast or at the end of a wind combo.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const outcome of ['hit', 'combo', 'miss', 'prayer', 'substitution']) {
+      const rolls = [0, outcome === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const attack = ['five_elements_seal'];
+      if (outcome === 'combo') attack.push('gale_palm');
+      const defense = ['prayer', 'substitution'].includes(outcome) ? [outcome] : [];
+      const make = team => ({
+        ...makeHealer(team), hp: 5000, maxHp: 5000, hit: 0, dodge: 0,
+        speed: team === side ? 8 : 1, skills: team === side ? attack : defense,
+      });
+      let marks, genericArc, firstHp;
+      const canvas = new Proxy({
+        arc(x, y, radius, start, end) {
+          if (this.fillStyle === '#ffcf64' && radius === 5) marks++;
+          if (radius === 34 && start === -0.8 && end === 1.3) genericArc = true;
+        },
+        fillText(text) { labels.push(text); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'seal', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      for (let frame = 1; frame <= 51; frame++) {
+        labels = [];
+        marks = 0;
+        genericArc = false;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, outcome, frame].join('/');
+        const landed = (outcome === 'hit' || outcome === 'combo') && frame >= 45;
+        assert.equal(hud[target].hp < 5000, landed, where);
+        assert.equal(hud[target].status.fiveSealTurns, landed ? 2 : 0, where);
+        assert.equal(labels.some(t => t.includes('禁防反')), landed, where);
+        assert.equal(labels.some(t => t.includes('MISS')), outcome === 'miss' && frame >= 45, where);
+        assert.equal(marks, landed ? 5 : 0, where);
+        assert.equal(genericArc, false, where);
+        if (frame === 45) {
+          assert.equal(globalThis.stageHooks[side + 'X'], side === 'left' ? 545 : 315, where);
+          firstHp = hud[target].hp;
+        }
+        if (frame > 45) assert.equal(hud[target].hp < firstHp, outcome === 'combo' && frame === 51, where);
+      }
+    }
+  }
+  console.log('Seal palm contact, status, wind follow-up and defenses passed');
+
   // Palm charge follows the attacker. The discharge only appears on contact.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';

@@ -33,7 +33,8 @@ export function dashOffset(age: number) {
 }
 
 export function isMeleeEffect(vfx?: string) {
-  return vfx === 'slash' || vfx === 'taijutsu' || vfx === 'scalpel' || vfx === 'ambush' || vfx === 'boltThrust' || vfx === 'ice';
+  return vfx === 'slash' || vfx === 'taijutsu' || vfx === 'scalpel' || vfx === 'ambush'
+    || vfx === 'boltThrust' || vfx === 'ice' || vfx === 'sealPalm';
 }
 
 export function isProjectileEffect(vfx?: string) {

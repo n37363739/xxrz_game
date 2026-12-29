@@ -52,6 +52,7 @@ try {
     for (const side of ['left', 'right']) {
       for (const [skill, vfx, delay] of [
         [null, 'slash', 7], ['lotus', 'taijutsu', 7], ['chakra_blade', 'scalpel', 7],
+        ['five_elements_seal', 'sealPalm', 7],
         ['bomb', 'thrownBomb', 13], ['chidori', 'boltThrust', 7], ['assassinate', 'ambush', 7],
         ['crystal_blade', 'ice', 7], ['fireball', 'fire', 13], ['rasengan', 'wind', 13],
       ]) {

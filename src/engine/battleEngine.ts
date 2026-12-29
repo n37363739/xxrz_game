@@ -80,6 +80,7 @@ export type BattleVfxType =
   | 'illusion'
   | 'heal'
   | 'seal'
+  | 'sealPalm'
   | 'pet';
 
 export interface BattleEvent {
@@ -96,6 +97,7 @@ export interface BattleEvent {
   isBlocked?: boolean;
   frozenTurns?: number;
   paralyzeTurns?: number;
+  fiveSealTurns?: number;
   floatingText: string;
   floatingColor: string;
   logText: string;
@@ -1110,6 +1112,7 @@ export class LiveBattleSession {
     if (chosenActive) {
       spendSkillCost(actor, chosenActive);
       const vfx = chosenActive.id === 'crystal_blade' ? 'ice'
+        : chosenActive.id === 'five_elements_seal' ? 'sealPalm'
         : chosenActive.id === 'bomb' ? 'thrownBomb'
         : chosenActive.id === 'chidori' ? 'boltThrust'
         : chosenActive.id === 'assassinate' ? 'ambush'
@@ -1240,8 +1243,8 @@ export class LiveBattleSession {
               actorSide: actor.side,
               targetSide: defender.side,
               type: 'status',
-              vfx: 'seal',
-              floatingText: '五行封印! 禁防反',
+              fiveSealTurns: defender.status.fiveSealTurns,
+              floatingText: `禁防反 ${defender.status.fiveSealTurns}回合`,
               floatingColor: '#ffb74d',
               logText: `🖐️ 【${defender.name}】中了【五行封印】，替身术/土流壁/风沙阵全部失效！`,
             });
