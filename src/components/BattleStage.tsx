@@ -1,5 +1,5 @@
 import { drawImpact } from './impact';
-import { BattleClock, contactFrames, dashOffset, dodgeOffset, isMeleeEffect } from '../engine/battleClock';
+import { BattleClock, contactFrames, dashOffset, dodgeOffset, isMeleeEffect, isProjectileEffect } from '../engine/battleClock';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import angelCityBg from '../assets/backgrounds/angel_city.jpg';
 import forestArenaBg from '../assets/backgrounds/forest_arena.jpg';
@@ -272,7 +272,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (sourceSide === 'left') anim.leftDash = 0;
         else anim.rightDash = 0;
       }
-      const projectile = ev.vfx === 'fire' || ev.vfx === 'wind';
+      const projectile = isProjectileEffect(ev.vfx);
       // A full-health notice needs only text. Preserve separate cleanse effects.
       const recovery = ev.type === 'heal' && (ev.vfx === 'pet' || ev.vfx === 'heal');
       const effect = recovery ? (ev.value ? 'heal' : undefined) : ev.vfx;
@@ -628,6 +628,42 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ctx.lineTo(vfx.toX + k * 14 - 7, cy - 25 * Math.sin(p * Math.PI));
               ctx.lineTo(vfx.toX + k * 14 + 7, cy + 35);
               ctx.fill();
+            }
+          } else if (vfx.type === 'thrownBomb') {
+            const age = vfx.age - vfx.flightFrames;
+            if (age < 0 || vfx.missed) {
+              // Continue past the dodging fighter instead of exploding on them.
+              const t = vfx.age / vfx.flightFrames;
+              const x = vfx.fromX + (vfx.toX - vfx.fromX) * t;
+              const y = cy - 4 * 86 * t * (1 - t);
+              ctx.fillStyle = '#392e49';
+              ctx.strokeStyle = '#ffdf94';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(x, y, 10, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.translate(x, y);
+              ctx.rotate(direction * vfx.age * .55);
+              ctx.fillStyle = '#ff6942';
+              ctx.fillRect(-9, -2, 18, 4);
+              ctx.beginPath();
+              ctx.moveTo(0, -10);
+              ctx.lineTo(4, -16);
+              ctx.stroke();
+              ctx.fillStyle = '#fff5ad';
+              ctx.beginPath();
+              ctx.arc(4, -16, 2 + vfx.age % 2, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (vfx.skillId !== 'substitution') {
+              const progress = age / 5;
+              ctx.globalAlpha = 1 - progress;
+              ctx.lineWidth = 6 * (1 - progress);
+              ctx.strokeStyle = '#ffb347';
+              ctx.beginPath();
+              ctx.arc(cx, cy, 17 + 58 * progress, 0, Math.PI * 2);
+              ctx.stroke();
+              drawImpact(ctx, cx, cy, direction, progress, '#ff7926', true);
             }
           } else if (vfx.type === 'earth' || vfx.type === 'bomb') {
             ctx.fillStyle = vfx.type === 'bomb' ? 'rgba(255, 160, 0, 0.75)' : 'rgba(189, 139, 76, 0.8)';

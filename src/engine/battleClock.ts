@@ -36,13 +36,17 @@ export function isMeleeEffect(vfx?: string) {
   return vfx === 'slash' || vfx === 'taijutsu' || vfx === 'scalpel' || vfx === 'ambush' || vfx === 'boltThrust' || vfx === 'ice';
 }
 
+export function isProjectileEffect(vfx?: string) {
+  return vfx === 'fire' || vfx === 'wind' || vfx === 'thrownBomb';
+}
+
 // Preserve engine event order when one turn includes reactions or a relay.
 // All cues must finish before the next tick (at least 18 frames away).
 export function contactFrames(events: readonly { type: string; vfx?: string; interceptedFrom?: string }[]) {
   let frame = 0;
   return events.map(({ type, vfx, interceptedFrom }) => {
     if (type === 'damage' || type === 'dodge' || interceptedFrom) {
-      const projectile = vfx === 'fire' || vfx === 'wind';
+      const projectile = isProjectileEffect(vfx);
       const travel = isMeleeEffect(vfx) ? 7
         : projectile ? 13 : 0;
       // Counters and follow-ups need a visible flight after the triggering hit.

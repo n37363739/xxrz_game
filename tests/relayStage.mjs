@@ -147,6 +147,55 @@ try {
   }
   console.log('Multi-hit reactions passed in both directions');
 
+  // A thrown bomb travels before the target takes damage or responds.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    const from = side === 'left' ? 215 : 645;
+    const to = 860 - from;
+    for (const outcome of ['hit', 'miss', 'prayer', 'substitution']) {
+      const rolls = [0, outcome === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, petId: null, hit: 0, dodge: 0,
+        speed: team === side ? 8 : 1,
+        skills: team === side ? ['bomb'] : ['prayer', 'substitution'].includes(outcome) ? [outcome] : [],
+      });
+      let shell, blast, labels;
+      const ctx = new Proxy({
+        arc(x, y, r) {
+          if (this.fillStyle === '#392e49' && r === 10) shell = { x, y };
+          if (this.strokeStyle === '#ffb347') blast = x;
+        },
+        fillText(text) { labels.push(text); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'throw', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 54; frame++) {
+        labels = [];
+        shell = blast = undefined;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, outcome, frame].join('/');
+        const hit = frame >= 51 && outcome === 'hit';
+        assert.equal(hud[target].hp < 5000, hit, where);
+        assert.equal(blast, hit ? to : undefined, where);
+        assert.equal(labels.some(t => t.includes('MISS')), frame >= 51 && outcome === 'miss', where);
+        if (frame < 51) {
+          assert.equal(shell?.x, from + (to - from) * ((frame - 38) / 13), where);
+          if (frame === 44) assert.ok(shell.y < 150, where);
+        } else if (outcome === 'miss') {
+          assert.ok((shell.x - to) * Math.sign(to - from) >= 0, where);
+        } else assert.equal(shell, undefined, where);
+        if (outcome === 'prayer' || outcome === 'substitution') {
+          assert.equal(banner.side, frame < 51 ? side : target, where);
+        }
+      }
+    }
+  }
+  console.log('Thrown bomb flight, impact, dodge and interceptions passed');
+
   // The follow-up must not overwrite the fireball cast while it is in flight.
   for (const side of ['left', 'right']) {
     Math.random = () => 0;

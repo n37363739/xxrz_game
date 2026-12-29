@@ -52,7 +52,7 @@ try {
     for (const side of ['left', 'right']) {
       for (const [skill, vfx, delay] of [
         [null, 'slash', 7], ['lotus', 'taijutsu', 7], ['chakra_blade', 'scalpel', 7],
-        ['chidori', 'boltThrust', 7], ['assassinate', 'ambush', 7],
+        ['bomb', 'thrownBomb', 13], ['chidori', 'boltThrust', 7], ['assassinate', 'ambush', 7],
         ['crystal_blade', 'ice', 7], ['fireball', 'fire', 13], ['rasengan', 'wind', 13],
       ]) {
         const fighter = team => ({
@@ -192,6 +192,22 @@ try {
           }
         }
       }
+    }
+
+    // The thrown bomb must preserve existing ice.
+    for (const side of ['left', 'right']) {
+      Math.random = () => 0;
+      const make = team => ({
+        ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, petId: null,
+        speed: team === side ? 1 : 8, skills: team === side ? [] : ['bomb'],
+      });
+      const duel = new LiveBattleSession([make('left')], [make('right')]);
+      duel.stepTick();
+      duel[side].status.frozenTurns = 2;
+      const events = duel.stepTick();
+      assert.ok(events.some(e => e.type === 'damage' && e.vfx === 'thrownBomb'));
+      assert.equal(duel[side].status.frozenTurns, 2);
     }
 
     // An intercepted slash does not cancel the separate pet aid phase.

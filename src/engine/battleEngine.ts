@@ -76,6 +76,7 @@ export type BattleVfxType =
   | 'wind'
   | 'taijutsu'
   | 'bomb'
+  | 'thrownBomb'
   | 'illusion'
   | 'heal'
   | 'seal'
@@ -1109,6 +1110,7 @@ export class LiveBattleSession {
     if (chosenActive) {
       spendSkillCost(actor, chosenActive);
       const vfx = chosenActive.id === 'crystal_blade' ? 'ice'
+        : chosenActive.id === 'bomb' ? 'thrownBomb'
         : chosenActive.id === 'chidori' ? 'boltThrust'
         : chosenActive.id === 'assassinate' ? 'ambush'
         : chosenActive.id === 'chakra_blade' ? 'scalpel'
