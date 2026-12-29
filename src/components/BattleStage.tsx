@@ -162,7 +162,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const { events, last } = anim.pending.shift()!;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
-        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined
+        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
@@ -170,6 +170,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           const status = { ...fighter.status };
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
           if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
+          if (event.poisonTurns !== undefined) status.poisonTurns = event.poisonTurns;
           if (event.fiveSealTurns !== undefined) status.fiveSealTurns = event.fiveSealTurns;
           if (event.reaperSealTurns !== undefined) status.reaperSealTurns = event.reaperSealTurns;
           anim.visible = { ...anim.visible, [side]: { ...fighter, status } };
@@ -689,6 +690,44 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ctx.lineTo(vfx.toX + k * 14 - 7, cy - 25 * Math.sin(p * Math.PI));
               ctx.lineTo(vfx.toX + k * 14 + 7, cy + 35);
               ctx.fill();
+            }
+          } else if (vfx.type === 'poisonDart') {
+            const age = vfx.age - vfx.flightFrames;
+            ctx.shadowColor = '#79cf31';
+            ctx.shadowBlur = 6;
+            if (age < 0) {
+              // A narrow steel needle trails a bright bead of venom.
+              ctx.strokeStyle = '#b4dbdc';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(cx - direction * 32, cy);
+              ctx.lineTo(cx, cy);
+              ctx.stroke();
+              ctx.fillStyle = '#6dc943';
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(cx - direction * 14, cy - 5);
+              ctx.lineTo(cx - direction * 14, cy + 5);
+              ctx.fill();
+              ctx.fillStyle = '#d1ff72';
+              ctx.beginPath();
+              ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (!vfx.missed && vfx.skillId !== 'substitution') {
+              ctx.strokeStyle = '#a7ee57';
+              ctx.lineWidth = 4 - age * .65;
+              ctx.beginPath();
+              ctx.arc(cx, cy, 11 + age * 6, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fillStyle = '#c2f56e';
+              for (let i = 0; i < 7; i++) {
+                const a = i * 2.4;
+                const r = 15 + age * (4 + i % 3);
+                ctx.beginPath();
+                ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r - age * 3,
+                  4 - age * .7, 0, Math.PI * 2);
+                ctx.fill();
+              }
             }
           } else if (vfx.type === 'thrownBomb') {
             const age = vfx.age - vfx.flightFrames;

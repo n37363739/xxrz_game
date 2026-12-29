@@ -281,6 +281,59 @@ try {
   }
   console.log('Gale Palm launch and contact passed in both directions');
 
+  // Trigger only the second defense roll, so the opening slash still lands.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['hit', 'miss', 'prayer', 'substitution', 'pet', 'ranged']) {
+      const ranged = mode === 'ranged';
+      const launch = ranged ? 51 : 45;
+      const contact = ranged ? 54 : 51;
+      const defense = ['prayer', 'substitution'].includes(mode) ? [mode] : [];
+      const rolls = [...(ranged ? [0] : []), 0, 0, .99, .99, ...(defense.length ? [.99] : []), 0, mode === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, hit: 0, dodge: 0,
+        speed: team === side ? 8 : 1, skills: team === side ? (ranged ? ['fireball', 'puppet'] : ['puppet']) : defense,
+        petId: team === side && mode === 'pet' ? 'vulture_pet' : null,
+      });
+      let tip, splash, labels, afterOpener, afterDart;
+      const ctx = new Proxy({
+        arc(x, y, r) {
+          if (this.fillStyle === '#d1ff72' && r === 3) tip = x;
+          if (this.strokeStyle === '#a7ee57') splash = true;
+        },
+        fillText(t) { labels.push(t); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'puppet', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 54; frame++) {
+        labels = [];
+        tip = undefined;
+        splash = false;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 44) continue;
+        const where = [side, mode, frame].join('/');
+        const landed = (mode === 'hit' || mode === 'pet' || ranged) && frame >= contact;
+        const { hp, status } = hud[target];
+        assert.equal(hp < 5000, frame >= launch, where);
+        assert.equal(status.poisonTurns, landed ? 3 : 0, where);
+        assert.equal(labels.some(t => t.includes('剧毒')), landed, where);
+        assert.equal(labels.some(t => t.includes('MISS')), mode === 'miss' && frame >= 51, where);
+        assert.equal(splash, landed, where);
+        const start = side === 'left' ? (ranged ? 215 : 545) : (ranged ? 645 : 315);
+        const end = side === 'left' ? 645 : 215;
+        assert.equal(tip, frame >= launch && frame < contact ? start + (end - start) * ((frame - launch) / (contact - launch)) : undefined, where);
+        if (frame === launch) afterOpener = hp;
+        if (frame >= launch) assert.equal(hp < afterOpener, landed, where);
+        if (frame === contact) afterDart = hp;
+        if (frame > contact) assert.equal(hp < afterDart, mode === 'pet' && frame === 54, where);
+      }
+    }
+  }
+  console.log('Puppet dart, poison, interception and pet sequence passed');
+
   // Immunity must suppress both the reflected popup and the attacker's shake.
   for (const fire of [false, true]) {
     Math.random = () => 0;

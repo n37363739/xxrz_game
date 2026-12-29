@@ -114,6 +114,11 @@ try {
           assert.equal(result.type, hit ? 'damage' : 'dodge', where);
           assert.equal(result.targetSide, other, where);
           assert.ok(result.vfx, where);
+          if (skill === 'puppet') {
+            assert.equal(result.vfx, 'poisonDart', where);
+            assert.deepEqual(contactFrames(events), [7, 7, 13], where);
+            assert.equal(result.poisonTurns, hit ? 3 : undefined, where);
+          }
           assert.equal(duel[other].hp, 5000 - basic.value - (hit ? result.value : 0), where);
           if (!hit) assert.match(result.floatingText, /MISS/, where);
         }

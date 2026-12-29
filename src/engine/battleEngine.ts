@@ -77,6 +77,7 @@ export type BattleVfxType =
   | 'taijutsu'
   | 'bomb'
   | 'thrownBomb'
+  | 'poisonDart'
   | 'illusion'
   | 'heal'
   | 'seal'
@@ -98,6 +99,7 @@ export interface BattleEvent {
   isBlocked?: boolean;
   frozenTurns?: number;
   paralyzeTurns?: number;
+  poisonTurns?: number;
   fiveSealTurns?: number;
   reaperSealTurns?: number;
   floatingText: string;
@@ -550,6 +552,8 @@ export class LiveBattleSession {
     // Apply main damage
     defender.hp -= finalDmg;
 
+    const poisonTurns = vfx === 'poisonDart' ? defender.status.poisonTurns : undefined;
+    const poisonNotice = poisonTurns ? ` · 剧毒 ${poisonTurns}回合` : '';
     const prefix = options?.isCrit ? '暴击! ' : options?.isBlocked ? '格挡 ' : '';
     this.pushEvent({
       actorSide: attacker.side,
@@ -559,9 +563,10 @@ export class LiveBattleSession {
       value: finalDmg,
       isCrit: options?.isCrit,
       isBlocked: options?.isBlocked,
-      floatingText: `${prefix}-${finalDmg}`,
+      poisonTurns,
+      floatingText: `${prefix}-${finalDmg}${poisonNotice}`,
       floatingColor: options?.isCrit ? '#ffca28' : '#ff6e6e',
-      logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害！`,
+      logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害${poisonNotice}！`,
     });
 
     // Break freeze if hit by direct normal/non-bomb attack
@@ -1327,7 +1332,7 @@ export class LiveBattleSession {
           });
         } else {
           const res = rollAttackDamage(actor, defender, sk.damageMult ?? 0.9, { isFiveElement: true });
-          const vfx = schoolToVfx(sk.school);
+          const vfx = sk.id === 'puppet' ? 'poisonDart' : schoolToVfx(sk.school);
           this.pushEvent({
             actorSide: actor.side,
             targetSide: actor.side,
