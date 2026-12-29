@@ -204,7 +204,8 @@ try {
       name: team, hp: 50000, maxHp: 50000, chakra: 100, petId: null,
       speed: team === side ? 8 : 1, skills: team === side ? ['fireball', 'thunderfall'] : [],
     });
-    let lightning, labels, fireX;
+    const target = side === 'left' ? 'right' : 'left';
+    let lightning, labels, fireX, fireHp;
     const ctx = new Proxy({
       createRadialGradient(x, y, radius) {
         if (radius === 4) fireX = x;
@@ -217,7 +218,7 @@ try {
     BattleStage({ title: 'cast order', bgType: 'forest_arena', initialSpeed: 1,
       leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
     canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
-    for (let frame = 1; frame <= 52; frame++) {
+    for (let frame = 1; frame <= 55; frame++) {
       labels = [];
       lightning = false;
       fireX = undefined;
@@ -230,9 +231,14 @@ try {
       assert.equal(fireX, from + (to - from) * Math.min(1, (frame - 38) / 13), where);
       assert.equal(banner?.side, side, where);
       assert.match(banner.text, contact ? /落雷/ : /豪火球/, where);
-      assert.equal(lightning, contact, where);
+      const struck = frame >= 54;
+      if (frame === 51) fireHp = hud[target].hp;
+      if (contact) assert.equal(hud[target].hp < fireHp, struck, where);
+      assert.equal(lightning, struck, where);
+      assert.equal(hud[target].status.paralyzeTurns, struck ? 1 : 0, where);
+      assert.equal(labels.some(t => t.includes('麻痹 1回合')), struck, where);
       assert.equal(labels.includes('落雷追击'), contact, where);
-      assert.equal(labels.filter(t => /-\d+/.test(t)).length, contact ? 2 : 0, where);
+      assert.equal(labels.filter(t => /-\d+/.test(t)).length, Number(contact) + Number(struck), where);
     }
   }
   console.log('Fireball and lightning cue order passed in both directions');
@@ -630,16 +636,19 @@ try {
   // Palm charge follows the attacker. The discharge only appears on contact.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';
-    for (const outcome of ['hit', 'combo', 'miss', 'prayer', 'substitution']) {
+    for (const outcome of ['hit', 'combo', 'thunderfall', 'miss', 'prayer', 'substitution']) {
       const rolls = [0, outcome === 'miss' ? .999 : 0];
       Math.random = () => rolls.shift() ?? 0;
+      const attack = ['chidori'];
+      if (outcome === 'combo') attack.push('gale_palm');
+      if (outcome === 'thunderfall') attack.push('thunderfall');
       const make = team => ({
         ...makeHealer(team), hp: 5000, maxHp: 5000, hit: 0, dodge: 0,
         speed: team === side ? 8 : 1,
-        skills: team === side ? (outcome === 'combo' ? ['chidori', 'gale_palm'] : ['chidori'])
+        skills: team === side ? attack
             : ['prayer', 'substitution'].includes(outcome) ? [outcome] : [],
       });
-      let palm, discharge, overhead;
+      let palm, discharge, overhead, thrustHp;
       const canvas = new Proxy({
         arc(x) { if (this.fillStyle === '#8efaff') palm = x; },
         stroke() {
@@ -658,7 +667,7 @@ try {
         nextFrame(frame * 1000 / 60);
         if (frame < 37) continue;
         const where = [side, outcome, frame].join('/');
-        const hit = (outcome === 'hit' || outcome === 'combo') && frame >= 45;
+        const hit = ['hit', 'combo', 'thunderfall'].includes(outcome) && frame >= 45;
         assert.equal(hud[target].hp < 5000, hit, where);
         assert.equal(hud[target].status.paralyzeTurns, hit ? 2 : 0, where);
         assert.equal(labels.some(t => t.includes('麻痹')), hit, where);
@@ -666,7 +675,11 @@ try {
         const hand = globalThis.stageHooks[side + 'X'] + (side === 'left' ? 35 : -35);
         assert.equal(palm, frame >= 38 && frame < 45 ? hand : undefined, where);
         assert.equal(discharge, hit, where);
-        assert.equal(overhead, false, where);
+        const second = outcome === 'thunderfall' && frame >= 48;
+        if (frame === 45) thrustHp = hud[target].hp;
+        if (frame > 45) assert.equal(hud[target].hp < thrustHp, second, where);
+        assert.equal(overhead, second, where);
+        assert.equal(labels.some(t => t.includes('保留麻痹 2回合')), second, where);
       }
     }
   }

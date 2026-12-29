@@ -55,7 +55,8 @@ export function contactFrames(events: readonly { type: string; vfx?: string; int
       // Leave frame 17 for a possible relay, even after a long-range opener.
       // Give the pet a separate impact when there is room. Its chakra
       // change and KO inherit this frame, even in a crowded combo.
-      const gap = vfx === 'pet' && type === 'damage' ? 6 : projectile ? 3 : 0;
+      const gap = vfx === 'pet' && type === 'damage' ? 6
+        : projectile || vfx === 'thunderfall' ? 3 : 0;
       const earliest = Math.min(16, frame + gap);
       frame = Math.max(frame, travel, earliest);
     }

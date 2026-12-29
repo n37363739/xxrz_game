@@ -125,6 +125,34 @@ try {
       }
     }
 
+    // Thunderfall must not shorten the paralysis from the opening thrust.
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      for (const opener of ['chidori', null]) {
+        for (const proc of [true, false]) {
+          const make = team => ({
+            ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+            speed: team === side ? 8 : 1, hp: 5000, maxHp: 5000, chakra: 100,
+            skills: team === side ? [opener, 'thunderfall'].filter(Boolean) : [], petId: null,
+          });
+          const duel = new LiveBattleSession([make('left')], [make('right')]);
+          duel.stepTick();
+          // Optional cast, four attack rolls, follow-up cast, four attack rolls, paralysis.
+          const rolls = [...(opener ? [0] : []), 0, 0, 0, 0, 0, 0, 0, 0, 0, proc ? 0 : .99];
+          Math.random = () => rolls.shift() ?? .99;
+          const events = duel.stepTick();
+          const strike = events.findLast(e => e.type === 'damage');
+          const where = [side, opener, proc].join('/');
+          const turns = opener ? 2 : proc ? 1 : 0;
+          assert.equal(duel[other].status.paralyzeTurns, turns, where);
+          assert.equal(strike.paralyzeTurns, proc ? turns : undefined, where);
+          assert.equal(strike.logText.includes('麻痹'), proc, where);
+          assert.equal(strike.floatingText.includes('麻痹'), proc, where);
+          assert.equal(contactFrames(events).at(-1), 10, where);
+        }
+      }
+    }
+
     // Earth prison can drain more than the caster has room to recover.
     for (const side of ['left', 'right']) {
       const other = side === 'left' ? 'right' : 'left';

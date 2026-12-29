@@ -72,6 +72,7 @@ export type BattleVfxType =
   | 'ice'
   | 'earth'
   | 'thunder'
+  | 'thunderfall'
   | 'boltThrust'
   | 'wind'
   | 'taijutsu'
@@ -464,6 +465,7 @@ export class LiveBattleSession {
       isCrit?: boolean;
       isBlocked?: boolean;
       noReflect?: boolean;
+      paralyze?: boolean;
       doesNotBreakFreeze?: boolean;
       onConnect?: () => BattleEvent['chakraTransfer'];
     }
@@ -535,6 +537,10 @@ export class LiveBattleSession {
     // Full defenses have passed. Apply on-hit effects before mitigation,
     // damage snapshots and any subsequent cleansing or relay.
     const chakraTransfer = options?.onConnect?.();
+    // A one-turn follow-up cannot overwrite a longer existing paralysis.
+    const previousTurns = defender.status.paralyzeTurns;
+    const paralyzeTurns = options?.paralyze ? Math.max(previousTurns, 1) : undefined;
+    if (paralyzeTurns !== undefined) defender.status.paralyzeTurns = paralyzeTurns;
     let transferLog = '';
     if (chakraTransfer) {
       const { loss, gain } = chakraTransfer;
@@ -561,7 +567,8 @@ export class LiveBattleSession {
     defender.hp -= finalDmg;
 
     const poisonTurns = vfx === 'poisonDart' ? defender.status.poisonTurns : undefined;
-    const poisonNotice = poisonTurns ? ` · 剧毒 ${poisonTurns}回合` : '';
+    const statusNotice = poisonTurns ? ` · 剧毒 ${poisonTurns}回合`
+      : paralyzeTurns ? ` · ${previousTurns ? '保留' : ''}麻痹 ${paralyzeTurns}回合` : '';
     const prefix = options?.isCrit ? '暴击! ' : options?.isBlocked ? '格挡 ' : '';
     this.pushEvent({
       actorSide: attacker.side,
@@ -572,10 +579,11 @@ export class LiveBattleSession {
       isCrit: options?.isCrit,
       isBlocked: options?.isBlocked,
       poisonTurns,
+      paralyzeTurns,
       chakraTransfer,
-      floatingText: `${prefix}-${finalDmg}${poisonNotice}`,
+      floatingText: `${prefix}-${finalDmg}${statusNotice}`,
       floatingColor: options?.isCrit ? '#ffca28' : '#ff6e6e',
-      logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害${poisonNotice}！${transferLog}`,
+      logText: `⚔️ 【${attacker.name}】的【${label}】命中【${defender.name}】，造成 ${prefix}${finalDmg} 点伤害${statusNotice}！${transferLog}`,
     });
 
     // Break freeze if hit by direct normal/non-bomb attack
@@ -1341,7 +1349,8 @@ export class LiveBattleSession {
           });
         } else {
           const res = rollAttackDamage(actor, defender, sk.damageMult ?? 0.9, { isFiveElement: true });
-          const vfx = sk.id === 'puppet' ? 'poisonDart' : schoolToVfx(sk.school);
+          const vfx = sk.id === 'puppet' ? 'poisonDart'
+            : sk.id === 'thunderfall' ? 'thunderfall' : schoolToVfx(sk.school);
           this.pushEvent({
             actorSide: actor.side,
             targetSide: actor.side,
@@ -1371,6 +1380,7 @@ export class LiveBattleSession {
             isCrit: res.isCrit,
             isBlocked: res.isBlocked,
             doesNotBreakFreeze: sk.id === 'puppet',
+            paralyze,
             onConnect: () => {
               if (sk.id === 'earth_prison') {
                 const steal = Math.min(defender.chakra, Math.round(defender.maxChakra * 0.12));
@@ -1381,8 +1391,6 @@ export class LiveBattleSession {
                 return { loss: defender.infiniteChakra ? 0 : steal, gain: actor.chakra - before };
               } else if (sk.id === 'puppet') {
                 defender.status.poisonTurns = 3;
-              } else if (paralyze) {
-                defender.status.paralyzeTurns = 1;
               } else if (sk.id === 'gale_palm') {
                 actor.atb = Math.min(100, actor.atb + 15);
               }

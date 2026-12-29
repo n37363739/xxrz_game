@@ -643,7 +643,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 ctx.stroke();
               }
             }
-          } else if (vfx.type === 'thunder') {
+          } else if (vfx.type === 'thunder' || vfx.type === 'thunderfall') {
             ctx.shadowColor = '#429fff';
             ctx.shadowBlur = 14;
             ctx.strokeStyle = '#d2f5ff';
