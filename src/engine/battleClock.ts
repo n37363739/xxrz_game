@@ -38,7 +38,7 @@ export function isMeleeEffect(vfx?: string) {
 }
 
 export function isProjectileEffect(vfx?: string) {
-  return vfx === 'fire' || vfx === 'wind' || vfx === 'thrownBomb';
+  return vfx === 'fire' || vfx === 'wind' || vfx === 'thrownBomb' || vfx === 'soulBind';
 }
 
 // Preserve engine event order when one turn includes reactions or a relay.

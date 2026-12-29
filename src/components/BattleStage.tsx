@@ -162,7 +162,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const { events, last } = anim.pending.shift()!;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
-        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.fiveSealTurns !== undefined) {
+        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined
+          || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
@@ -170,6 +171,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
           if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
           if (event.fiveSealTurns !== undefined) status.fiveSealTurns = event.fiveSealTurns;
+          if (event.reaperSealTurns !== undefined) status.reaperSealTurns = event.reaperSealTurns;
           anim.visible = { ...anim.visible, [side]: { ...fighter, status } };
           if (event.frozenTurns === 0) {
             anim.popups = anim.popups.filter(p => !p.freezeNotice || p.targetSide !== side || p.delay > 0);
@@ -476,6 +478,36 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ctx.beginPath();
             ctx.ellipse(0, 0, 50 + age * 3, 68, 0, Math.PI * 0.72, Math.PI * 1.28);
             ctx.stroke();
+          } else if (vfx.type === 'soulBind') {
+            // The two strands meet at the leading light. Only a hit closes the binding.
+            ctx.shadowColor = '#9b55ee';
+            ctx.shadowBlur = 10;
+            const age = vfx.age - vfx.flightFrames;
+            if (age < 0) {
+              const span = cx - vfx.fromX;
+              const wave = 34 * Math.sin(vfx.age * .55);
+              ctx.lineWidth = 3;
+              for (const sign of [-1, 1]) {
+                ctx.strokeStyle = sign > 0 ? '#deaaff' : '#9862eb';
+                ctx.beginPath();
+                ctx.moveTo(vfx.fromX, vfx.y - 26);
+                ctx.bezierCurveTo(vfx.fromX + span * .35, cy + wave * sign,
+                  cx - span * .35, cy - wave * sign, cx, cy);
+                ctx.stroke();
+              }
+              ctx.fillStyle = '#f7deff';
+              ctx.beginPath();
+              ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (!vfx.missed && vfx.skillId !== 'substitution') {
+              ctx.strokeStyle = '#ce92ff';
+              ctx.lineWidth = 4 - age * .5;
+              for (const sign of [-1, 1]) {
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, 58 - age * 6, 19, sign * (.65 - age * .1), 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            }
           } else if (vfx.type === 'sealPalm') {
             // Five embers close around the imprint, then fade together.
             if (vfx.skillId !== 'substitution') {

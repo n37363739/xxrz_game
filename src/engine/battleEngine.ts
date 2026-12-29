@@ -81,6 +81,7 @@ export type BattleVfxType =
   | 'heal'
   | 'seal'
   | 'sealPalm'
+  | 'soulBind'
   | 'pet';
 
 export interface BattleEvent {
@@ -98,6 +99,7 @@ export interface BattleEvent {
   frozenTurns?: number;
   paralyzeTurns?: number;
   fiveSealTurns?: number;
+  reaperSealTurns?: number;
   floatingText: string;
   floatingColor: string;
   logText: string;
@@ -1112,6 +1114,7 @@ export class LiveBattleSession {
     if (chosenActive) {
       spendSkillCost(actor, chosenActive);
       const vfx = chosenActive.id === 'crystal_blade' ? 'ice'
+        : chosenActive.id === 'reaper_death_seal' ? 'soulBind'
         : chosenActive.id === 'five_elements_seal' ? 'sealPalm'
         : chosenActive.id === 'bomb' ? 'thrownBomb'
         : chosenActive.id === 'chidori' ? 'boltThrust'
@@ -1254,8 +1257,8 @@ export class LiveBattleSession {
               actorSide: actor.side,
               targetSide: defender.side,
               type: 'status',
-              vfx: 'seal',
-              floatingText: '尸鬼封尽! 禁忍术',
+              reaperSealTurns: defender.status.reaperSealTurns,
+              floatingText: `禁主动技 ${defender.status.reaperSealTurns}回合`,
               floatingColor: '#ce93d8',
               logText: `👻 死神降临！【${defender.name}】灵魂被【尸鬼封尽】束缚，2回合无法释放主动忍术！`,
             });

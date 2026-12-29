@@ -471,53 +471,69 @@ try {
   }
   console.log('Chakra drain and follow-up timing passed');
 
-  // A seal lands with the palm, not at cast or at the end of a wind combo.
-  for (const side of ['left', 'right']) {
-    const target = side === 'left' ? 'right' : 'left';
-    for (const outcome of ['hit', 'combo', 'miss', 'prayer', 'substitution']) {
-      const rolls = [0, outcome === 'miss' ? .999 : 0];
-      Math.random = () => rolls.shift() ?? 0;
-      const attack = ['five_elements_seal'];
-      if (outcome === 'combo') attack.push('gale_palm');
-      const defense = ['prayer', 'substitution'].includes(outcome) ? [outcome] : [];
-      const make = team => ({
-        ...makeHealer(team), hp: 5000, maxHp: 5000, hit: 0, dodge: 0,
-        speed: team === side ? 8 : 1, skills: team === side ? attack : defense,
-      });
-      let marks, genericArc, firstHp;
-      const canvas = new Proxy({
-        arc(x, y, radius, start, end) {
-          if (this.fillStyle === '#ffcf64' && radius === 5) marks++;
-          if (radius === 34 && start === -0.8 && end === 1.3) genericArc = true;
-        },
-        fillText(text) { labels.push(text); },
-      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
-      BattleStage({ title: 'seal', bgType: 'forest_arena', initialSpeed: 1,
-        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
-      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
-      for (let frame = 1; frame <= 51; frame++) {
-        labels = [];
-        marks = 0;
-        genericArc = false;
-        nextFrame(frame * 1000 / 60);
-        if (frame < 38) continue;
-        const where = [side, outcome, frame].join('/');
-        const landed = (outcome === 'hit' || outcome === 'combo') && frame >= 45;
-        assert.equal(hud[target].hp < 5000, landed, where);
-        assert.equal(hud[target].status.fiveSealTurns, landed ? 2 : 0, where);
-        assert.equal(labels.some(t => t.includes('禁防反')), landed, where);
-        assert.equal(labels.some(t => t.includes('MISS')), outcome === 'miss' && frame >= 45, where);
-        assert.equal(marks, landed ? 5 : 0, where);
-        assert.equal(genericArc, false, where);
-        if (frame === 45) {
-          assert.equal(globalThis.stageHooks[side + 'X'], side === 'left' ? 545 : 315, where);
-          firstHp = hud[target].hp;
+  // Both seals take effect at contact, before the optional wind follow-up.
+  for (const [skill, status, notice, contact, follow] of [
+    ['five_elements_seal', 'fiveSealTurns', '禁防反', 45, 51],
+    ['reaper_death_seal', 'reaperSealTurns', '禁主动技', 51, 54],
+  ]) {
+    const ranged = skill === 'reaper_death_seal';
+    for (const side of ['left', 'right']) {
+      const target = side === 'left' ? 'right' : 'left';
+      for (const outcome of ['hit', 'combo', 'miss', 'prayer', 'substitution']) {
+        const rolls = [0, outcome === 'miss' ? .999 : 0];
+        Math.random = () => rolls.shift() ?? 0;
+        const attack = [skill];
+        if (outcome === 'combo') attack.push('gale_palm');
+        const defense = ['prayer', 'substitution'].includes(outcome) ? [outcome] : [];
+        const make = team => ({
+          ...makeHealer(team), hp: 5000, maxHp: 5000, hit: 0, dodge: 0,
+          speed: team === side ? 8 : 1, skills: team === side ? attack : defense,
+        });
+        let marks, genericArc, firstHp, tip, bound;
+        const canvas = new Proxy({
+          arc(x, y, radius, start, end) {
+            if (this.fillStyle === '#f7deff' && radius === 6) tip = x;
+            if (this.fillStyle === '#ffcf64' && radius === 5) marks++;
+            if (radius === 34 && start === -0.8 && end === 1.3) genericArc = true;
+          },
+          ellipse(x) { if (this.strokeStyle === '#ce92ff') bound = x; },
+          fillText(text) { labels.push(text); },
+        }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+        BattleStage({ title: 'seal', bgType: 'forest_arena', initialSpeed: 1,
+          leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+        canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+        for (let frame = 1; frame <= follow; frame++) {
+          labels = [];
+          tip = bound = undefined;
+          marks = 0;
+          genericArc = false;
+          nextFrame(frame * 1000 / 60);
+          if (frame < 38) continue;
+          const where = [skill, side, outcome, frame].join('/');
+          const landed = (outcome === 'hit' || outcome === 'combo') && frame >= contact;
+          assert.equal(hud[target].hp < 5000, landed, where);
+          assert.equal(hud[target].status[status], landed ? 2 : 0, where);
+          assert.equal(labels.some(t => t.includes(notice)), landed, where);
+          assert.equal(labels.some(t => t.includes('MISS')), outcome === 'miss' && frame >= contact, where);
+          assert.equal(marks, landed && !ranged ? 5 : 0, where);
+          assert.equal(genericArc, false, where);
+          if (ranged) {
+            const from = side === 'left' ? 215 : 645;
+            const to = 860 - from;
+            assert.equal(globalThis.stageHooks[side + 'X'], from, where);
+            assert.equal(tip, frame < contact ? from + (to - from) * ((frame - 38) / 13) : undefined, where);
+            assert.equal(bound, landed ? to : undefined, where);
+          }
+          if (frame === contact) {
+            if (!ranged) assert.equal(globalThis.stageHooks[side + 'X'], side === 'left' ? 545 : 315, where);
+            firstHp = hud[target].hp;
+          }
+          if (frame > contact) assert.equal(hud[target].hp < firstHp, outcome === 'combo' && frame === follow, where);
         }
-        if (frame > 45) assert.equal(hud[target].hp < firstHp, outcome === 'combo' && frame === 51, where);
       }
     }
   }
-  console.log('Seal palm contact, status, wind follow-up and defenses passed');
+  console.log('Palm and ranged seal contact, status, wind follow-up and defenses passed');
 
   // Palm charge follows the attacker. The discharge only appears on contact.
   for (const side of ['left', 'right']) {
