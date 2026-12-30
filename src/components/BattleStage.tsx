@@ -88,6 +88,7 @@ const BG_URLS: Record<string, string> = {
   las_noches: moonPalaceBg,
 };
 
+const HIT_FRAMES = 12;
 const bgImageCache: Record<string, HTMLImageElement> = {};
 function getArenaBg(bgType: string): HTMLImageElement | null {
   if (bgImageCache[bgType]) return bgImageCache[bgType];
@@ -143,6 +144,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     leftDash: 18,
     rightDash: 18,
     bannerFrames: 0,
+    koFrame: { left: null, right: null } as Record<'left' | 'right', number | null>,
     leftHitTimer: 0,
     rightHitTimer: 0,
     leftSubLogTimer: 0,
@@ -164,6 +166,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     const sess = session;
     setPaused(false);
     animStateRef.current.pending = [];
+    animStateRef.current.koFrame = { left: null, right: null };
     animStateRef.current.leftHitTimer = animStateRef.current.rightHitTimer = 0;
     animStateRef.current.leftSubLogTimer = animStateRef.current.rightSubLogTimer = 0;
     animStateRef.current.leftDodge = animStateRef.current.rightDodge = 9;
@@ -206,7 +209,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             anim.vfxs = anim.vfxs.filter(fx => fx.type !== 'ice' || fx.targetSide !== side || fx.age < 0);
           }
         }
-        if (event.type === 'damage') anim[`${event.targetSide}HitTimer`] = 12;
+        if (event.type === 'damage') anim[`${event.targetSide}HitTimer`] = HIT_FRAMES;
+        // Lethal damage alone can still be reversed by Creation Rebirth.
+        if (event.type === 'ko') anim.koFrame[event.targetSide] = anim.clock.frame;
         if ((event.type === 'skill_banner' || event.type === 'heal') && event.skillName) {
           const side = event.actorSide;
           anim.bannerFrames = 52;
@@ -234,6 +239,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           const keep = (cue: EffectTarget) => cue.targetSide !== side || cue.targetIndex === incoming;
           anim.popups = anim.popups.filter(keep);
           anim.vfxs = anim.vfxs.filter(keep);
+          anim.koFrame[side] = null;
           anim[`${side}HitTimer`] = 0;
           anim[`${side}SubLogTimer`] = 0;
           anim[`${side}Dash`] = 18;
@@ -463,23 +469,34 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const floorY = 248;
 
         // 2. Draw Left & Right Chibi Fighters + Pets
-        drawChibiFighterCanvas(ctx, leftX, floorY, sess.left.outfitId, true, elapsed, {
-          isAttacking: anim.leftDash < 12,
-          isHit: anim.leftHitTimer > 0,
-          isFrozen: sess.left.status.frozenTurns > 0,
-          isSubLog: anim.leftSubLogTimer > 0,
-          petEmoji: sess.left.petId ? PET_MAP[sess.left.petId]?.emoji : undefined,
-          eightGates: sess.left.status.eightGates,
-        });
+        const drawSide = (side: 'left' | 'right', x: number) => {
+          const fighter = sess[side];
+          const facingRight = side === 'left';
+          const ko = anim.koFrame[side];
+          // Skip can finish a fight without playing its remaining KO events.
+          if (sess.finished && fighter.hp <= 0 && ko === null) return;
+          const progress = ko === null ? 0 : (anim.clock.frame - ko) / HIT_FRAMES;
+          if (progress >= 1) return;
 
-        drawChibiFighterCanvas(ctx, rightX, floorY, sess.right.outfitId, false, elapsed, {
-          isAttacking: anim.rightDash < 12,
-          isHit: anim.rightHitTimer > 0,
-          isFrozen: sess.right.status.frozenTurns > 0,
-          isSubLog: anim.rightSubLogTimer > 0,
-          petEmoji: sess.right.petId ? PET_MAP[sess.right.petId]?.emoji : undefined,
-          eightGates: sess.right.status.eightGates,
-        });
+          ctx.save();
+          if (ko !== null) {
+            const recoil = 1 - (1 - progress) ** 3;
+            x += (facingRight ? -1 : 1) * 42 * recoil;
+            ctx.globalAlpha = 1 - progress * progress;
+          }
+          const lift = 44 * progress * (1 - progress);
+          drawChibiFighterCanvas(ctx, x, floorY - lift, fighter.outfitId, facingRight, elapsed, {
+            isAttacking: ko === null && anim[`${side}Dash`] < 12,
+            isHit: anim[`${side}HitTimer`] > 0,
+            isFrozen: fighter.status.frozenTurns > 0,
+            isSubLog: ko === null && anim[`${side}SubLogTimer`] > 0,
+            petEmoji: fighter.petId ? PET_MAP[fighter.petId]?.emoji : undefined,
+            eightGates: fighter.status.eightGates,
+          });
+          ctx.restore();
+        };
+        drawSide('left', leftX);
+        drawSide('right', rightX);
 
         // 3. Draw Active Jutsu VFX
         anim.vfxs = anim.vfxs.filter((vfx) => vfx.age < vfx.flightFrames + 5);
@@ -982,7 +999,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 {s}x
               </button>
             ))}
-            {!hudSnap.finished && (
+            {(!hudSnap.finished || paused) && (
               <button className="speed-btn" id="battle-pause" type="button"
                 onClick={() => { steps.current = 0; setPaused(!paused); }}>
                 {paused ? '继续' : '暂停'}
@@ -1045,7 +1062,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* Main 2D Side-Scrolling Canvas Stage */}
       <div className="canvas-arena-box">
         <canvas ref={canvasRef} width={860} height={320} className="battle-canvas" />
-        {paused && !hudSnap.finished && (
+        {paused && (
           <div className="frame-control">
             <span>第 {frameNumber} 帧</span>
             <button type="button" className="speed-btn" id="battle-step"

@@ -34,12 +34,15 @@ const server = await createServer({
       if (!id.endsWith('/BattleStage.tsx')) return;
       return code.replace(/import React, (\{[^}]+\}) from 'react';/, 'const $1 = globalThis.stageHooks;')
         .replace('performance.now()', '0')
+        .replace('const showDueEvents =', 'globalThis.stageHooks.skip = handleSkip; const showDueEvents =')
         .replace('import { drawImpact }', 'import { drawImpact as paintImpact }')
         .replace('ChibiAvatar, drawChibiFighterCanvas', 'ChibiAvatar, drawChibiFighterCanvas as paintFighter')
         + `
 function drawChibiFighterCanvas(...args) {
           const [, , , , facingRight, , options] = args;
           globalThis.stageHooks[facingRight ? 'leftX' : 'rightX'] = args[1];
+          if (globalThis.stageHooks.drawn) globalThis.stageHooks.drawn[facingRight ? 'left' : 'right'] =
+            { x: args[1], alpha: args[0].globalAlpha, pet: options.petEmoji };
           if (options.isSubLog) globalThis.stageHooks.logSide = facingRight ? 'left' : 'right';
           if (options.isAttacking) globalThis.stageHooks.attacker = facingRight ? 'left' : 'right';
           if (options.isHit) globalThis.stageHooks.hits.push(facingRight ? 'left' : 'right');
@@ -89,6 +92,67 @@ try {
     }
   }
   console.log('Both relay directions passed');
+
+  // A lethal strike must retire the fighter and companion, never a revived target.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    const base = target === 'left' ? 215 : 645;
+    for (const mode of ['ko', 'relay', 'revive', 'step', 'skip']) {
+      const hooks = globalThis.stageHooks;
+      hooks.paused = mode === 'step';
+      const team = teamSide => {
+        const fighter = {
+          ...buildEnemyFighter(getLasNochesEnemy(1), teamSide),
+          hp: 100, maxHp: 100, minAtk: 500, maxAtk: 500, chakra: 100,
+          speed: teamSide === side ? 8 : 1, petId: teamSide === target ? 'bat_pet' : null,
+          skills: mode === 'revive' && teamSide === target ? ['creation_rebirth'] : [],
+        };
+        if (mode === 'skip' && teamSide === target) {
+          return [fighter, { ...fighter, speed: 30, hp: 50000, maxHp: 50000, hit: 999 }];
+        }
+        return mode === 'relay' && teamSide === target ? [fighter, { ...fighter }] : [fighter];
+      };
+      const results = [];
+      const ctx = new Proxy({}, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'defeat', bgType: 'forest_arena', initialSpeed: hooks.paused ? 4 : 1,
+        leftTeam: team('left'), rightTeam: team('right'), onComplete: winner => results.push(winner) });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      let now = 0;
+      for (let frame = 1; frame <= 62; frame++) {
+        hooks.drawn = {};
+        if (mode === 'skip' && frame === 47) hooks.skip();
+        if (hooks.paused) hooks.steps.current++;
+        nextFrame(now += 1000 / 60);
+        const final = mode === 'ko' || mode === 'step';
+        const where = [side, mode, frame].join('/');
+        const actor = hooks.drawn[target];
+        if (mode === 'skip' && frame >= 47) {
+          assert.deepEqual(results, [target], where);
+          assert.equal(actor?.x, base, where);
+          assert.equal(hooks.drawn[side], undefined, where);
+          continue;
+        }
+        assert.deepEqual(results, final && frame >= 45 ? [side] : [], where);
+        assert.ok(hooks.drawn[side], where);
+        if (final && frame >= 57) assert.equal(actor, undefined, where);
+        else if (frame < 45 || mode === 'revive' || (mode === 'relay' && frame >= 55)) {
+          assert.equal(actor.x, base, where);
+          assert.ok(actor.pet, where);
+          if (mode === 'revive' && frame >= 45) assert.equal(hud[target].hp, 42, where);
+        } else if (frame > 45) {
+          assert.ok(target === 'left' ? actor.x < base : actor.x > base, where);
+          assert.ok(actor.alpha > 0 && actor.alpha < 1, where);
+          if (hooks.paused) {
+            nextFrame(now += 500);
+            assert.deepEqual(hooks.drawn[target], actor, where);
+          }
+        }
+      }
+      hooks.paused = false;
+      hooks.drawn = undefined;
+    }
+  }
+  console.log('KO exit, paused finish, relay, skip and revival passed in both directions');
 
   // Clay is a bonus attack. Count its explosion separately from the later slash.
   for (const hit of [true, false]) {
