@@ -107,6 +107,8 @@ export interface BattleEvent {
   floatingText: string;
   floatingColor: string;
   logText: string;
+  leftAtb: number;
+  rightAtb: number;
   leftHp: number;
   leftChakra: number;
   rightHp: number;
@@ -379,10 +381,12 @@ export class LiveBattleSession {
     return this.rightTeam[this.rightIdx];
   }
 
-  private pushEvent(ev: Omit<BattleEvent, 'tick' | 'leftHp' | 'leftChakra' | 'rightHp' | 'rightChakra'>) {
+  private pushEvent(ev: Omit<BattleEvent, 'tick' | 'leftAtb' | 'rightAtb' | 'leftHp' | 'leftChakra' | 'rightHp' | 'rightChakra'>) {
     this.events.push({
       ...ev,
       tick: this.tick,
+      leftAtb: this.left.atb,
+      rightAtb: this.right.atb,
       leftHp: Math.max(0, Math.round(this.left.hp)),
       leftChakra: Math.max(0, Math.round(this.left.chakra)),
       rightHp: Math.max(0, Math.round(this.right.hp)),
@@ -1225,7 +1229,18 @@ export class LiveBattleSession {
           } else if (chosenActive.id === 'lotus') {
             actor.status.weakDefTurns = 2;
           } else if (chosenActive.id === 'great_strength' && dealt > 0) {
-            defender.atb = Math.max(0, defender.atb - 25);
+            const before = defender.atb;
+            defender.atb = Math.max(0, before - 25);
+            const loss = Number((before - defender.atb).toFixed(2));
+            this.pushEvent({
+              actorSide: actor.side,
+              targetSide: defender.side,
+              type: 'status',
+              skillId: chosenActive.id,
+              floatingText: loss ? `行动条 -${loss}` : '行动条已空',
+              floatingColor: '#ffcf80',
+              logText: `【怪力】击退【${defender.name}】，行动条减少 ${loss} 点。`,
+            });
           } else if (chosenActive.id === 'assassinate' && dealt > 0) {
             const vamp = restoreHp(actor, dealt * 0.45);
             const noDrain = actor.hp === actor.maxHp ? '生命已满' : '未吸取生命';

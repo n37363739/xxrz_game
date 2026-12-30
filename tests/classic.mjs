@@ -52,7 +52,7 @@ try {
     for (const side of ['left', 'right']) {
       for (const [skill, vfx, delay] of [
         [null, 'slash', 7], ['lotus', 'taijutsu', 7], ['chakra_blade', 'scalpel', 7],
-        ['five_elements_seal', 'sealPalm', 7], ['reaper_death_seal', 'soulBind', 13],
+        ['five_elements_seal', 'sealPalm', 7], ['great_strength', 'taijutsu', 7], ['reaper_death_seal', 'soulBind', 13],
         ['bomb', 'thrownBomb', 13], ['chidori', 'boltThrust', 7], ['assassinate', 'ambush', 7],
         ['crystal_blade', 'ice', 7], ['fireball', 'fire', 13], ['rasengan', 'wind', 13],
       ]) {
@@ -122,6 +122,29 @@ try {
           assert.equal(duel[other].hp, 5000 - basic.value - (hit ? result.value : 0), where);
           if (!hit) assert.match(result.floatingText, /MISS/, where);
         }
+      }
+    }
+
+    // Great Strength reports the actual gauge reduction, only on contact.
+    for (const side of ['left', 'right']) {
+      const target = side === 'left' ? 'right' : 'left';
+      for (const defense of [null, 'prayer', 'substitution']) {
+        Math.random = () => 0;
+        const make = team => ({
+          ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+          hp: 5000, maxHp: 5000, chakra: 100, petId: null, speed: team === side ? 8 : 1,
+          skills: team === side ? ['great_strength'] : defense ? [defense] : [],
+        });
+        const duel = new LiveBattleSession([make('left')], [make('right')]);
+        duel.stepTick();
+        const events = duel.stepTick();
+        const push = events.find(e => e.type === 'status' && e.skillId === 'great_strength');
+        assert.equal(Boolean(push), !defense);
+        if (push) {
+          assert.equal(push[target + 'Atb'], 0);
+          assert.match(push.logText, /14/);
+        }
+        assert.equal(duel[target].atb, defense === 'substitution' ? 44 : defense ? 14 : 0);
       }
     }
 

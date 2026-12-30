@@ -287,6 +287,41 @@ try {
   }
   console.log('Gale Palm launch and contact passed in both directions');
 
+  // A later pet strike must not hold back either fighter's action gauge.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const speed of [1, 3]) {
+      Math.random = () => 0;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, hit: 0, dodge: 0,
+        speed: team === side ? 8 : speed, skills: team === side ? ['great_strength', 'gale_palm'] : [],
+        petId: team === side ? 'vulture_pet' : null,
+      });
+      let labels;
+      const ctx = new Proxy({
+        fillText(t) { labels.push(t); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'gauges', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      let hp = 5000;
+      for (let frame = 1; frame <= 55; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 37) continue;
+        const where = [side, speed, frame].join('/');
+        const loss = Math.min(25, speed * 14);
+        assert.equal(hud[side].atb, frame < 38 ? 0 : frame < 51 ? 12 : 27, where);
+        assert.equal(hud[target].atb, frame < 38 ? 0 : speed * 14 - (frame >= 45 ? loss : 0), where);
+        assert.equal(labels.includes('行动条 -' + loss), frame >= 45, where);
+        assert.equal(hud[target].hp < hp, [45, 51, 54].includes(frame), where);
+        hp = hud[target].hp;
+      }
+    }
+  }
+  console.log('Action gauges update at punch and wind contact before pet strike');
+
   // Show both sides of the chakra transfer only on a connected follow-up.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';

@@ -218,15 +218,18 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           onComplete(sess.winner, sess.events.map(e => e.logText));
         }
       } else {
-        // Intermediate HP and chakra belong to the outgoing pair, even after a relay.
-        const ev = events.findLast(e => e.interceptedFrom || e.type === 'damage' ||
+        // The engine has already resolved the entire combo (possibly even a relay).
+        // Take gauges from this frame, but keep HP and chakra tied to contact.
+        const frame = events[events.length - 1];
+        const hit = events.findLast(e => e.interceptedFrom || e.type === 'damage' ||
           e.type === 'heal' || e.type === 'chakra' || e.type === 'ko');
-        if (!ev) continue;
         const old = anim.visible;
         anim.visible = {
           ...old,
-          left: { ...old.left, hp: ev.leftHp, chakra: ev.leftChakra },
-          right: { ...old.right, hp: ev.rightHp, chakra: ev.rightChakra },
+          left: { ...old.left, atb: frame.leftAtb,
+            hp: hit?.leftHp ?? old.left.hp, chakra: hit?.leftChakra ?? old.left.chakra },
+          right: { ...old.right, atb: frame.rightAtb,
+            hp: hit?.rightHp ?? old.right.hp, chakra: hit?.rightChakra ?? old.right.chakra },
         };
       }
       setHudSnap(anim.visible);
