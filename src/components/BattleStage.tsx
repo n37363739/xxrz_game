@@ -219,7 +219,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }
       } else {
         // The engine has already resolved the entire combo (possibly even a relay).
-        // Take gauges from this frame, but keep HP and chakra tied to contact.
+        // The last event includes this frame's cast costs and gauges. Keep HP
+        // tied to contact so a later hit cannot appear during the wind-up.
         const frame = events[events.length - 1];
         const hit = events.findLast(e => e.interceptedFrom || e.type === 'damage' ||
           e.type === 'heal' || e.type === 'chakra' || e.type === 'ko');
@@ -227,9 +228,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         anim.visible = {
           ...old,
           left: { ...old.left, atb: frame.leftAtb,
-            hp: hit?.leftHp ?? old.left.hp, chakra: hit?.leftChakra ?? old.left.chakra },
+            hp: hit?.leftHp ?? old.left.hp, chakra: frame.leftChakra },
           right: { ...old.right, atb: frame.rightAtb,
-            hp: hit?.rightHp ?? old.right.hp, chakra: hit?.rightChakra ?? old.right.chakra },
+            hp: hit?.rightHp ?? old.right.hp, chakra: frame.rightChakra },
         };
       }
       setHudSnap(anim.visible);

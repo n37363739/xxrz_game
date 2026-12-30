@@ -196,6 +196,43 @@ try {
   }
   console.log('Thrown bomb flight, impact, dodge and interceptions passed');
 
+  // Use engine snapshots for cost modifiers. A miss never refunds a cast.
+  for (const side of ['left', 'right']) {
+    for (const [balance, doubled, infinite, remaining] of [
+      [38, false, false, 0], [100, true, false, 24], [3, false, true, 3],
+    ]) {
+      const rolls = [0, .999];
+      Math.random = () => rolls.shift() ?? .999;
+      const make = team => {
+        const fighter = buildEnemyFighter(getLasNochesEnemy(1), team);
+        return {
+          ...fighter, hp: 5000, maxHp: 5000, chakra: balance, maxChakra: 100,
+          infiniteChakra: infinite, hit: 0, dodge: 0, petId: null,
+          status: { ...fighter.status, doubleChakraTurns: doubled ? 2 : 0 },
+          speed: team === side ? 8 : 1, skills: team === side ? ['fireball'] : [],
+        };
+      };
+      let missed;
+      const ctx = new Proxy({
+        fillText(text) { if (text.includes('MISS')) missed = true; },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'cost', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 52; frame++) {
+        missed = false;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 37) continue;
+        const where = [side, balance, frame].join('/');
+        assert.equal(missed, frame >= 51, where);
+        if (frame >= 38) assert.match(banner.text, /豪火球/, where);
+        assert.equal(hud[side].chakra, frame < 38 ? balance : remaining, where);
+        assert.equal(hud[side === 'left' ? 'right' : 'left'].hp, 5000, where);
+      }
+    }
+  }
+  console.log('Cast cost, doubled cost and infinite chakra passed on misses');
+
   // The follow-up must not overwrite the fireball cast while it is in flight.
   for (const side of ['left', 'right']) {
     Math.random = () => 0;
@@ -231,6 +268,10 @@ try {
       assert.equal(fireX, from + (to - from) * Math.min(1, (frame - 38) / 13), where);
       assert.equal(banner?.side, side, where);
       assert.match(banner.text, contact ? /落雷/ : /豪火球/, where);
+      // Fireball costs 38 at launch. Thunderfall costs 28 at its own cast.
+      assert.equal(hud[side].chakra, contact ? 34 : 62, where);
+      assert.equal(hud[target].chakra, 100, where);
+      assert.equal(hud[target].hp < 50000, contact, where);
       const struck = frame >= 54;
       if (frame === 51) fireHp = hud[target].hp;
       if (contact) assert.equal(hud[target].hp < fireHp, struck, where);
@@ -479,6 +520,11 @@ try {
         labels = [];
         nextFrame(frame * 1000 / 60);
         const where = [side, counter, hit, frame].join('/');
+        const caster = side === 'left' ? 'right' : 'left';
+        if (frame >= 38) {
+          assert.equal(hud[caster].chakra, frame < 45 ? 100 : wind ? 70 : 82, where);
+          assert.equal(hud[side].hp < 5000, hit && frame === 51, where);
+        }
         assert.equal(projectileX, frame < 45 ? undefined : from + (to - from) * ((frame - 45) / 6), where);
         assert.equal(labels.some(t => t.includes(wind ? '风沙阵' : '凤仙火')), frame >= 45, where);
         assert.equal(labels.filter(t => /-\d+/.test(t)).length,
@@ -895,7 +941,7 @@ try {
         assert.equal(shield, prayer && active, where);
         assert.equal(heal, false, where);
         assert.ok(!labels.some(t => t.includes('烈风掌')), where);
-        if (frame >= contact) assert.equal(hud[side].chakra, fire ? 62 : 100, where);
+        assert.equal(hud[side].chakra, fire ? 62 : 100, where);
         assert.equal(hud[target].status.invincibleTurns, prayer && frame >= contact ? 1 : 0, where);
         assert.equal(hud[target].hp, 5000, where);
         assert.equal(hud[target].chakra, frame >= contact ? (prayer ? 58 : 68) : 100, where);

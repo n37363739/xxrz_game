@@ -1305,7 +1305,6 @@ input {
 .bar-fill.chakra {
   height: 100%;
   background: linear-gradient(90deg, #1b6ca8, #38b6ff);
-  transition: width 0.18s ease;
 }
 
 .bar-fill.atb {
