@@ -75,6 +75,7 @@ function getArenaBg(bgType: string): HTMLImageElement | null {
 function snapshot(session: LiveBattleSession) {
   const copy = (f: BattleFighter) => ({ ...f, status: { ...f.status }, cooldowns: { ...f.cooldowns } });
   return {
+    loss: { left: 0, right: 0 },
     left: copy(session.left),
     right: copy(session.right),
     leftIdx: session.leftIdx,
@@ -160,6 +161,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     const sess = session;
     while (anim.pending.length && anim.pending[0].due <= anim.clock.frame) {
       const { events, last } = anim.pending.shift()!;
+      const before = anim.visible;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
@@ -233,6 +235,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             hp: hit?.rightHp ?? old.right.hp, chakra: frame.rightChakra },
         };
       }
+      // Track the net HP lost at this contact, excluding overkill and replacements.
+      const loss = { ...before.loss };
+      for (const side of ['left', 'right'] as const) {
+        const index = side === 'left' ? 'leftIdx' : 'rightIdx';
+        const delta = before[side].hp - anim.visible[side].hp;
+        if (before[index] !== anim.visible[index] || delta < 0) loss[side] = 0;
+        else if (delta > 0) loss[side] = delta;
+      }
+      anim.visible = { ...anim.visible, loss };
       setHudSnap(anim.visible);
     }
   });
@@ -355,6 +366,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       a.rightDash++;
       a.leftHitTimer--;
       a.rightHitTimer--;
+      // Share the hit reaction clock. Pausing or stepping also freezes the marker.
+      const { left, right } = a.visible.loss;
+      if ((left && a.leftHitTimer <= 0) || (right && a.rightHitTimer <= 0)) {
+        a.visible = { ...a.visible, loss: {
+          left: a.leftHitTimer > 0 ? left : 0,
+          right: a.rightHitTimer > 0 ? right : 0,
+        } };
+        setHudSnap(a.visible);
+      }
       a.leftSubLogTimer--;
       a.rightSubLogTimer--;
       if (a.bannerFrames > 0 && --a.bannerFrames === 0) setBanner(null);
@@ -852,6 +872,21 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   };
 
   const { left, right } = hudSnap;
+  const renderHpBar = (side: 'left' | 'right') => {
+    const { hp, maxHp } = hudSnap[side];
+    const loss = hudSnap.loss[side];
+    const percent = (value: number) => Math.max(0, Math.min(100, value / maxHp * 100));
+    const current = percent(hp);
+    return (
+      <div className="bar-track hp">
+        <div className={side === 'left' ? 'bar-fill hp' : 'bar-fill hp enemy'}
+          style={{ width: `${current}%` }} />
+        {loss > 0 && <div className="hp-loss" aria-hidden="true"
+          style={{ left: `${current}%`, width: `${percent(hp + loss) - current}%` }} />}
+        <span className="bar-text">HP {Math.max(0, hp)} / {maxHp}</span>
+      </div>
+    );
+  };
 
   return (
     <div className="battle-wrapper">
@@ -874,15 +909,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               </strong>
               <span className="fighter-lvl">Lv.{left.level}</span>
             </div>
-            <div className="bar-track hp">
-              <div
-                className="bar-fill hp"
-                style={{ width: `${Math.max(0, Math.min(100, (left.hp / left.maxHp) * 100))}%` }}
-              />
-              <span className="bar-text">
-                HP {Math.max(0, left.hp)} / {left.maxHp}
-              </span>
-            </div>
+            {renderHpBar('left')}
             <div className="bar-track chakra">
               <div
                 className="bar-fill chakra"
@@ -949,15 +976,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 {right.name} {right.plusLevel > 0 ? `+${right.plusLevel}` : ''}
               </strong>
             </div>
-            <div className="bar-track hp">
-              <div
-                className="bar-fill hp enemy"
-                style={{ width: `${Math.max(0, Math.min(100, (right.hp / right.maxHp) * 100))}%` }}
-              />
-              <span className="bar-text">
-                HP {Math.max(0, right.hp)} / {right.maxHp}
-              </span>
-            </div>
+            {renderHpBar('right')}
             <div className="bar-track chakra">
               <div
                 className="bar-fill chakra"

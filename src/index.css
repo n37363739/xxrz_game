@@ -1295,7 +1295,13 @@ input {
 .bar-fill.hp {
   height: 100%;
   background: linear-gradient(90deg, #279b58, #4ad67d);
-  transition: width 0.18s ease;
+}
+
+.bar-track.hp .hp-loss {
+  position: absolute;
+  inset-block: 0;
+  background: linear-gradient(90deg, #ffad42, #ffe49c);
+  pointer-events: none;
 }
 
 .bar-fill.hp.enemy {

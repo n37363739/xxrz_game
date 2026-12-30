@@ -1,6 +1,7 @@
 // Run with node tests/relayStage.mjs. Drive the real stage loop with a fixed
 // clock and record Canvas calls without needing a display or saved game.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
 let nextFrame, canvasRef, banner, hud;
@@ -12,9 +13,11 @@ globalThis.stageHooks = {
   useRef(current) {
     const ref = { current };
     if (current === null) canvasRef = ref;
+    if (current === 0) globalThis.stageHooks.steps = ref;
     return ref;
   },
   useState(initial) {
+    if (initial === false && globalThis.stageHooks.paused) initial = true;
     let value = typeof initial === 'function' ? initial() : initial;
     return [value, update => {
       value = typeof update === 'function' ? update(value) : update;
@@ -77,6 +80,7 @@ try {
       if (frame < 45) continue;
       const entry = frame >= 55;
       const where = side + ' attack, frame ' + frame;
+      assert.equal(hud.loss[side === 'left' ? 'right' : 'left'], entry ? 0 : 100, where);
       assert.ok(labels.some(t => t.includes('瞬步')), where + ' surviving actor');
       assert.equal(labels.some(t => /-\d+/.test(t)), !entry, where + ' damage');
       assert.equal(labels.some(t => /击破|战败/.test(t)), !entry, where + ' KO');
@@ -346,7 +350,7 @@ try {
       BattleStage({ title: 'gauges', bgType: 'forest_arena', initialSpeed: 1,
         leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
       canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
-      let hp = 5000;
+      let hp = 5000, lastLoss = 0;
       for (let frame = 1; frame <= 55; frame++) {
         labels = [];
         nextFrame(frame * 1000 / 60);
@@ -357,11 +361,47 @@ try {
         assert.equal(hud[target].atb, frame < 38 ? 0 : speed * 14 - (frame >= 45 ? loss : 0), where);
         assert.equal(labels.includes('行动条 -' + loss), frame >= 45, where);
         assert.equal(hud[target].hp < hp, [45, 51, 54].includes(frame), where);
+        if (hp > hud[target].hp) lastLoss = hp - hud[target].hp;
+        assert.equal(hud.loss[target], lastLoss, where);
+        assert.equal(hud.loss[side], 0, where);
         hp = hud[target].hp;
       }
     }
   }
   console.log('Action gauges update at punch and wind contact before pet strike');
+
+  // A CSS width transition would keep moving during a paused simulation.
+  const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
+  const hpRule = css.match(/\.bar-fill\.hp\s*\{[^}]*\}/)?.[0];
+  assert.ok(hpRule);
+  assert.doesNotMatch(hpRule, /transition[^:]*:[^;}]*(?:width|all)/);
+
+  // Paused wall time must not consume the hit marker, even at 4x.
+  for (const speed of [1, 2, 4]) {
+    const hooks = globalThis.stageHooks;
+    hooks.paused = true;
+    const make = side => ({
+      ...buildEnemyFighter(getLasNochesEnemy(1), side),
+      hp: 5000, maxHp: 5000, speed: side === 'left' ? 8 : 1, skills: [], petId: null,
+    });
+    const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+    BattleStage({ title: 'step', bgType: 'forest_arena', initialSpeed: speed,
+      leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+    canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+    let now = 0;
+    for (let frame = 1; frame <= 57; frame++) {
+      hooks.steps.current++;
+      nextFrame(now += 16);
+      if (frame < 44) continue;
+      const expected = frame >= 45 && frame < 57 ? 5000 - hud.right.hp : 0;
+      if (frame === 45) assert.ok(expected > 0);
+      assert.equal(hud.loss.right, expected);
+      nextFrame(now += 1000);
+      assert.equal(hud.loss.right, expected);
+    }
+    hooks.paused = false;
+  }
+  console.log('Damage segment follows simulation frames at all paused speeds');
 
   // Show both sides of the chakra transfer only on a connected follow-up.
   for (const side of ['left', 'right']) {
