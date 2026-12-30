@@ -32,6 +32,31 @@ interface FloatingPopup extends EffectTarget {
   scale: number;
 }
 
+type PopupBox = { x: number; y: number; halfWidth: number; halfHeight: number };
+
+// Keep recent hits closest to their targets. Move older lines upward first,
+// then into the nearest free column when a long combo fills the stack.
+function placePopup(used: PopupBox[], anchor: number, top: number, width: number, size: number, stageWidth: number) {
+  const halfWidth = Math.min(stageWidth / 2, width / 2 + 4);
+  const halfHeight = size / 2 + 3;
+  const x = Math.max(halfWidth, Math.min(stageWidth - halfWidth, anchor));
+  let best: PopupBox | undefined;
+  for (let y = top; y >= halfHeight; y -= 29) {
+    const row = used.filter(b => Math.abs(b.y - y) < b.halfHeight + halfHeight);
+    const fits = (cx: number) => row.every(b => Math.abs(b.x - cx) >= b.halfWidth + halfWidth);
+    if (fits(x)) return { x, y, halfWidth, halfHeight };
+    for (const b of row) {
+      const offset = b.halfWidth + halfWidth + 1;
+      for (const cx of [b.x - offset, b.x + offset]) {
+        if (cx < halfWidth || cx > stageWidth - halfWidth) continue;
+        if (best && Math.abs(best.x - x) <= Math.abs(cx - x)) continue;
+        if (fits(cx)) best = { x: cx, y, halfWidth, halfHeight };
+      }
+    }
+  }
+  return best;
+}
+
 interface ActiveVfx extends EffectTarget {
   id: number;
   type: BattleVfxType;
@@ -326,7 +351,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         id: anim.nextId++,
         targetSide, targetIndex,
         x: targetX + ((anim.nextId % 3) - 1) * 22,
-        y: 175 - (anim.popups.length % 3) * 20,
+        y: 175,
         delay,
         text: ev.floatingText,
         color: ev.floatingColor,
@@ -829,22 +854,31 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
         // 4. Floating Damage / Status Popups
         anim.popups = anim.popups.filter((pop) => pop.alpha > 0.04);
-        anim.popups.forEach((pop) => {
-          if (pop.delay > 0) return;
+        const used: PopupBox[] = [];
+        for (let i = anim.popups.length - 1; i >= 0; i--) {
+          const pop = anim.popups[i];
+          if (pop.delay > 0) continue;
           ctx.save();
-          ctx.globalAlpha = Math.max(0, pop.alpha);
-          ctx.font = `bold ${Math.round(18 * pop.scale)}px "Noto Sans SC", system-ui, sans-serif`;
+          const size = Math.round(18 * pop.scale);
+          ctx.font = `bold ${size}px "Noto Sans SC", system-ui, sans-serif`;
           ctx.textAlign = 'center';
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = 'rgba(12, 12, 18, 0.9)';
+          ctx.textBaseline = 'middle';
           const shift = pop.recoveryDashStart === undefined ? 0
             : dashOffset(anim.clock.frame - pop.recoveryDashStart);
-          const x = pop.x + (pop.targetSide === 'left' ? shift : -shift);
-          ctx.strokeText(pop.text, x, pop.y);
-          ctx.fillStyle = pop.color;
-          ctx.fillText(pop.text, x, pop.y);
+          const anchor = pop.x + (pop.targetSide === 'left' ? shift : -shift);
+          const width = ctx.measureText(pop.text).width ?? pop.text.length * size;
+          const box = placePopup(used, anchor, pop.y, width, size, w);
+          if (box) {
+            used.push(box);
+            ctx.globalAlpha = Math.max(0, pop.alpha);
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = 'rgba(12, 12, 18, 0.9)';
+            ctx.strokeText(pop.text, box.x, box.y, w - 8);
+            ctx.fillStyle = pop.color;
+            ctx.fillText(pop.text, box.x, box.y, w - 8);
+          }
           ctx.restore();
-        });
+        }
       }
       rafId = window.requestAnimationFrame(render);
     };

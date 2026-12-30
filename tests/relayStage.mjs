@@ -343,19 +343,42 @@ try {
         speed: team === side ? 8 : speed, skills: team === side ? ['great_strength', 'gale_palm'] : [],
         petId: team === side ? 'vulture_pet' : null,
       });
-      let labels;
+      let labels, boxes;
       const ctx = new Proxy({
-        fillText(t) { labels.push(t); },
+        // Approximate full-width CJK and half-width ASCII, including the stroke.
+        measureText(text) {
+          const size = parseInt(this.font.split(' ')[1]);
+          return { width: [...text].reduce((w, c) => w + (c.charCodeAt(0) < 128 ? .55 : 1) * size, 0) };
+        },
+        fillText(t, x, y) {
+          labels.push(t);
+          if (this.strokeStyle !== 'rgba(12, 12, 18, 0.9)') return;
+          const w = this.measureText(t).width + 4;
+          const h = parseInt(this.font.split(' ')[1]) + 4;
+          boxes.push({ t, x, y, w, h });
+        },
       }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
       BattleStage({ title: 'gauges', bgType: 'forest_arena', initialSpeed: 1,
         leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
       canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
       let hp = 5000, lastLoss = 0;
-      for (let frame = 1; frame <= 55; frame++) {
+      for (let frame = 1; frame <= 99; frame++) {
         labels = [];
+        boxes = [];
         nextFrame(frame * 1000 / 60);
         if (frame < 37) continue;
         const where = [side, speed, frame].join('/');
+        if (frame === 54) assert.equal(boxes.length, 6, where);
+        if (frame === 73) assert.ok(boxes.length > 6, where);
+        for (const [index, box] of boxes.entries()) {
+          assert.ok(box.x >= box.w / 2 && box.x + box.w / 2 <= 860 && box.y >= box.h / 2, where);
+          for (const other of boxes.slice(0, index)) {
+            assert.ok(Math.abs(box.x - other.x) >= (box.w + other.w) / 2 ||
+              Math.abs(box.y - other.y) >= (box.h + other.h) / 2,
+              where + ' ' + JSON.stringify([box, other]));
+          }
+        }
+        if (frame > 55) continue;
         const loss = Math.min(25, speed * 14);
         assert.equal(hud[side].atb, frame < 38 ? 0 : frame < 51 ? 12 : 27, where);
         assert.equal(hud[target].atb, frame < 38 ? 0 : speed * 14 - (frame >= 45 ? loss : 0), where);
