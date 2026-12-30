@@ -154,6 +154,49 @@ try {
   }
   console.log('KO exit, paused finish, relay, skip and revival passed in both directions');
 
+  // Rebirth restores HP before the wind follow-up, even if the second hit is fatal.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['survive', 'fatal', 'miss', 'insufficient']) {
+      const attack = mode === 'fatal' ? 500 : 100;
+      // Leave enough chakra for a second revival to exercise the once-only rule.
+      const balance = mode === 'insufficient' ? 59 : 150;
+      const rolls = [0, 0, .99, .99, 0, mode === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: team === side ? 1000 : 50, maxHp: 1000, minAtk: attack, maxAtk: attack,
+        def: 0, hit: 0, dodge: 0, chakra: balance, maxChakra: 150,
+        infiniteChakra: false, speed: team === side ? 8 : 1, petId: null,
+        skills: team === side ? ['gale_palm'] : ['creation_rebirth'],
+      });
+      const results = [];
+      let labels;
+      const ctx = new Proxy({
+        fillText(t) { labels.push(t); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'rebirth combo', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: winner => results.push(winner) });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 54; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 44) continue;
+        const where = [side, mode, frame].join('/');
+        const revived = frame >= 45 && mode !== 'insufficient';
+        const dead = (mode === 'fatal' && frame >= 51) || (mode === 'insufficient' && frame >= 45);
+        const expected = dead ? 0 : !revived ? 50 : mode === 'survive' && frame >= 51 ? 310 : 420;
+        assert.equal(hud[target].hp, expected, where);
+        assert.equal(hud[target].status.creationUsed, revived, where);
+        assert.equal(hud[target].chakra, revived ? balance - 60 : balance, where);
+        assert.equal(labels.filter(t => t.includes('创造再生! +420')).length, Number(revived), where);
+        assert.equal(labels.some(t => t.includes('MISS')), mode === 'miss' && frame >= 51, where);
+        assert.deepEqual(results, dead ? [side] : [], where);
+      }
+    }
+  }
+  console.log('Rebirth HP, cost and single use before wind follow-up passed');
+
   // Clay is a bonus attack. Count its explosion separately from the later slash.
   for (const hit of [true, false]) {
     const make = side => ({

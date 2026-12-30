@@ -649,7 +649,8 @@ export class LiveBattleSession {
         this.pushEvent({
           actorSide: defender.side,
           targetSide: defender.side,
-          type: 'skill_banner',
+          // Publish the restored HP even if a later hit is already queued.
+          type: 'heal',
           skillId: rebirth.id,
           skillName: rebirth.name,
           vfx: 'heal',

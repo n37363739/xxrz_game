@@ -217,13 +217,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           anim.bannerFrames = 52;
           setBanner({ side, text: `${anim.visible[side].name} · ${event.skillName}！` });
           if (event.skillId === 'substitution') anim[`${side}SubLogTimer`] = 5;
-          if (event.skillId === 'prayer' && !last) {
-            // A second attack may still be pending after the shield activates.
+          if (!last && (event.skillId === 'prayer' || event.skillId === 'creation_rebirth')) {
+            // The follow-up can still be in flight when this defense takes effect.
             const fighter = anim.visible[side];
-            anim.visible = {
-              ...anim.visible,
-              [side]: { ...fighter, status: { ...fighter.status, invincibleTurns: 1 } },
-            };
+            const status = { ...fighter.status };
+            if (event.skillId === 'prayer') status.invincibleTurns = 1;
+            else status.creationUsed = true;
+            anim.visible = { ...anim.visible, [side]: { ...fighter, status } };
           }
         }
       }
@@ -919,6 +919,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.mirageTurns > 0) pills.push({ label: '奈落烧蓝', color: '#ec407a' });
     if (f.status.fiveSealTurns > 0) pills.push({ label: '五行禁反', color: '#ffa726' });
     if (f.status.reaperSealTurns > 0) pills.push({ label: '尸鬼禁技', color: '#7e57c2' });
+    if (f.status.creationUsed) pills.push({ label: '再生已用', color: '#607d8b' });
     return pills;
   };
 
