@@ -193,12 +193,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
-          || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined) {
+          || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
+          if (event.eightGates !== undefined) status.eightGates = event.eightGates;
           if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
           if (event.poisonTurns !== undefined) status.poisonTurns = event.poisonTurns;
           if (event.fiveSealTurns !== undefined) status.fiveSealTurns = event.fiveSealTurns;

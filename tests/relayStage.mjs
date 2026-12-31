@@ -40,6 +40,7 @@ const server = await createServer({
         + `
 function drawChibiFighterCanvas(...args) {
           const [, , , , facingRight, , options] = args;
+          globalThis.stageHooks[facingRight ? "leftGates" : "rightGates"] = options.eightGates;
           globalThis.stageHooks[facingRight ? 'leftX' : 'rightX'] = args[1];
           if (globalThis.stageHooks.drawn) globalThis.stageHooks.drawn[facingRight ? 'left' : 'right'] =
             { x: args[1], alpha: args[0].globalAlpha, pet: options.petEmoji };
@@ -196,6 +197,42 @@ try {
     }
   }
   console.log('Rebirth HP, cost and single use before wind follow-up passed');
+  // The gate badge and aura should change when the gate opens, before Gale Palm lands.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const initial of [0, 7, 8]) {
+      const rolls = [0, 0, .99, .99, 0, 0, 0, .99, .99];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => {
+        const fighter = buildEnemyFighter(getLasNochesEnemy(1), team);
+        if (team === target) fighter.status.eightGates = initial;
+        return { ...fighter, hp: 1000, maxHp: 1000, minAtk: 100, maxAtk: 100,
+          def: 0, hit: 0, dodge: 0, chakra: 100, maxChakra: 100, infiniteChakra: false,
+          speed: team === side ? 8 : 1, petId: null, skills: team === side ? ['gale_palm'] : ['eight_gates'] };
+      };
+      let labels;
+      const ctx = new Proxy({ fillText(t) { labels.push(t); } },
+        { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'gates', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 52; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 44) continue;
+        const where = [side, initial, frame].join('/');
+        const opened = frame >= 45 && initial < 8;
+        assert.equal(hud[target].hp, frame < 45 ? 1000 : frame < 51 ? 900 : 790, where);
+        assert.equal(labels.some(t => t.includes('八门·')), opened, where);
+        assert.equal(hud[target].chakra, opened ? 80 : 100, where);
+        assert.equal(hud[target].status.eightGates, initial + Number(opened), where);
+        assert.equal(globalThis.stageHooks[target + "Gates"], initial + Number(opened), where);
+        assert.equal(hud[side].status.eightGates, 0, where);
+      }
+    }
+  }
+  console.log('Eight Gates contact, follow-up and cap passed in both directions');
+
 
   // Clay is a bonus attack. Count its explosion separately from the later slash.
   for (const hit of [true, false]) {

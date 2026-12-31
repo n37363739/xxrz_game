@@ -99,6 +99,7 @@ export interface BattleEvent {
   isCrit?: boolean;
   isBlocked?: boolean;
   frozenTurns?: number;
+  eightGates?: number;
   paralyzeTurns?: number;
   poisonTurns?: number;
   chakraTransfer?: { loss: number; gain: number };
@@ -742,6 +743,7 @@ export class LiveBattleSession {
         targetSide: defender.side,
         type: 'skill_banner',
         skillId: eightGates.id,
+        eightGates: defender.status.eightGates,
         skillName: `八门遁甲·${gName}`,
         vfx: 'taijutsu',
         floatingText: `八门·${gName}开启!`,
