@@ -100,6 +100,7 @@ export interface BattleEvent {
   isBlocked?: boolean;
   frozenTurns?: number;
   eightGates?: number;
+  doubleChakraTurns?: number;
   paralyzeTurns?: number;
   poisonTurns?: number;
   chakraTransfer?: { loss: number; gain: number };
@@ -1265,6 +1266,7 @@ export class LiveBattleSession {
               targetSide: defender.side,
               type: 'chakra',
               value: drain.loss,
+              doubleChakraTurns: defender.status.doubleChakraTurns,
               floatingText: `封穴 ${drain.popup}`,
               floatingColor: '#64b5f6',
               logText: `☯️ 【八卦六十四掌】封锁【${defender.name}】的穴道，${drain.log}，技能消耗翻倍！`,

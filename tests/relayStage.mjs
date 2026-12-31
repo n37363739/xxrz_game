@@ -33,6 +33,7 @@ const server = await createServer({
     transform(code, id) {
       if (!id.endsWith('/BattleStage.tsx')) return;
       return code.replace(/import React, (\{[^}]+\}) from 'react';/, 'const $1 = globalThis.stageHooks;')
+        .replace('const { left, right } = hudSnap;', 'globalThis.stageHooks.badges = renderStatusBadges; const { left, right } = hudSnap;')
         .replace('performance.now()', '0')
         .replace('const showDueEvents =', 'globalThis.stageHooks.skip = handleSkip; const showDueEvents =')
         .replace('import { drawImpact }', 'import { drawImpact as paintImpact }')
@@ -850,12 +851,54 @@ try {
     nextFrame(frame * 1000 / 60);
     if (frame < 44) continue;
     assert.equal(hud.right.chakra, frame < 45 ? 3 : 0);
+    assert.equal(hud.right.status.doubleChakraTurns, frame < 45 ? 0 : 2, 'drain frame ' + frame);
     assert.equal(labels.some(t => t.includes('-3查克拉')), frame >= 45);
     if (frame === 45) firstHp = hud.right.hp;
     if (frame >= 45 && frame < 51) assert.equal(hud.right.hp, firstHp);
     if (frame === 51) assert.ok(hud.right.hp < firstHp);
   }
   console.log('Chakra drain and follow-up timing passed');
+
+  // The cost penalty belongs to the struck fighter, including during the follow-up.
+  const costBadge = fighter => globalThis.stageHooks.badges(fighter).find(p => p.label.includes('耗蓝×2'))?.label;
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const outcome of ['combo', 'miss', 'prayer', 'substitution']) {
+      const rolls = [0, outcome === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const defense = ['prayer', 'substitution'].includes(outcome) ? [outcome] : [];
+      const make = team => ({
+        ...makeHealer(team), hp: 50000, maxHp: 50000, hit: 0, dodge: 0,
+        speed: team === side ? 8 : 7, maxChakra: 100,
+        skills: team === side ? ['eight_trigrams', 'gale_palm'] : defense,
+      });
+      BattleStage({ title: 'blocked channels', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 51; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, outcome, frame].join('/');
+        const active = outcome === 'combo' && frame >= 45;
+        assert.equal(costBadge(hud[target]), active ? '耗蓝×2·2回合' : undefined, where);
+        assert.equal(costBadge(hud[side]), undefined, where);
+        assert.equal(labels.some(t => t.includes('封穴')), active, where);
+      }
+      if (outcome === 'combo') {
+        Math.random = () => .99; // No refresh while the target takes two turns.
+        const changes = [costBadge(hud[target])];
+        for (let frame = 52; frame <= 360 && changes.at(-1); frame++) {
+          labels = [];
+          nextFrame(frame * 1000 / 60);
+          const badge = costBadge(hud[target]);
+          if (badge !== changes.at(-1)) changes.push(badge);
+        }
+        assert.deepEqual(changes, ['耗蓝×2·2回合', '耗蓝×2·1回合', undefined], side);
+      }
+    }
+  }
+  console.log('Double chakra badge at contact, expiry, miss and interception passed');
 
   // Both seals take effect at contact, before the optional wind follow-up.
   for (const [skill, status, notice, contact, follow] of [

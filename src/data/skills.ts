@@ -386,7 +386,7 @@ export const SKILLS: SkillDef[] = [
     chakraCost: 30,
     cooldown: 3,
     damageMult: 1.5,
-    desc: '连点敌方全身查克拉穴道造成 150% 伤害，直接打空敌方 18% 查克拉并令其下2次技能耗蓝翻倍！',
+    desc: '连点敌方全身查克拉穴道造成 150% 伤害，直接打空敌方 18% 查克拉并令其接下来2回合内技能耗蓝翻倍！',
     effectTag: '封穴毁蓝',
     iconColor: '#d96b27',
     iconSymbol: '卦',

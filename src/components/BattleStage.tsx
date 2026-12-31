@@ -193,12 +193,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
-          || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined) {
+          || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
+          || event.doubleChakraTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
+          if (event.doubleChakraTurns !== undefined) status.doubleChakraTurns = event.doubleChakraTurns;
           if (event.eightGates !== undefined) status.eightGates = event.eightGates;
           if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
           if (event.poisonTurns !== undefined) status.poisonTurns = event.poisonTurns;
@@ -920,6 +922,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.mirageTurns > 0) pills.push({ label: '奈落烧蓝', color: '#ec407a' });
     if (f.status.fiveSealTurns > 0) pills.push({ label: '五行禁反', color: '#ffa726' });
     if (f.status.reaperSealTurns > 0) pills.push({ label: '尸鬼禁技', color: '#7e57c2' });
+    if (f.status.doubleChakraTurns > 0) {
+      pills.push({ label: `耗蓝×2·${f.status.doubleChakraTurns}回合`, color: '#1565c0' });
+    }
     if (f.status.creationUsed) pills.push({ label: '再生已用', color: '#607d8b' });
     return pills;
   };
