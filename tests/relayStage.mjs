@@ -995,6 +995,53 @@ try {
     }
   }
   console.log('Blindness contact, cleanse, miss and expiry passed on both sides');
+  // A chakra event can still hurt: Death Mirage burns HP even at zero chakra.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['normal', 'empty', 'cleanse', 'miss']) {
+      const rolls = [mode === 'miss' ? .999 : 0, 0, .99, .99, 0, 0, 0, 0, .99, .99, 0];
+      if (mode === 'cleanse') rolls.push(0, .999); // Puppet launches, then misses.
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...makeHealer(team), hp: 1000, maxHp: 1000, def: 0, hit: 0, dodge: 0,
+        minAtk: 100, maxAtk: 100, speed: team === side ? 8 : 7,
+        maxChakra: 100, chakra: team === target && mode === 'empty' ? 0 : 100, infiniteChakra: false,
+        // Keep another projectile in flight when Pre-Healing cleanses at 51.
+        skills: team === side ? (mode === 'cleanse' ? ['death_mirage', 'gale_palm', 'puppet'] : ['death_mirage', 'gale_palm'])
+          : mode === 'cleanse' ? ['pre_healing'] : [],
+      });
+      BattleStage({ title: 'mirage', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      const changes = [];
+      for (let frame = 1; frame <= 180; frame++) {
+        labels = [];
+        globalThis.stageHooks.hits = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, mode, frame].join('/');
+        const turns = hud[target].status.mirageTurns;
+        if (mode === 'cleanse' && frame === 54) assert.ok(labels.some(t => t.includes('MISS')), where);
+        const badge = globalThis.stageHooks.badges(hud[target]).find(p => p.label.startsWith('奈落'));
+        assert.equal(badge?.label, turns ? `奈落·${turns}回合` : undefined, where);
+        if (frame <= 55) {
+          const active = mode !== 'miss' && frame >= 45 && !(mode === 'cleanse' && frame >= 51);
+          assert.equal(turns, active ? 3 : 0, where);
+        }
+        if (turns !== (changes.at(-1) ?? 0)) changes.push(turns);
+        if (frame >= 56 && frame <= 68 && (mode === 'normal' || mode === 'empty')) {
+          assert.equal(hud[target].hp, 720, where);
+          assert.equal(hud[target].chakra, mode === 'empty' ? 0 : 88, where);
+          assert.equal(hud.loss[target], frame < 68 ? 70 : 0, where);
+          assert.equal(globalThis.stageHooks.hits.includes(target), frame < 68, where);
+          assert.ok(labels.some(t => t.includes('奈落 -70HP')), where);
+        }
+      }
+      assert.deepEqual(changes, mode === 'miss' ? [] : mode === 'cleanse' ? [3, 0] : [3, 2, 1, 0], side + mode);
+    }
+  }
+  console.log('Mirage HP feedback, empty chakra, cleanse and expiry passed in both directions');
+
 
 
   // Both seals take effect at contact, before the optional wind follow-up.

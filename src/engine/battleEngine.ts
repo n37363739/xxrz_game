@@ -102,6 +102,7 @@ export interface BattleEvent {
   eightGates?: number;
   doubleChakraTurns?: number;
   blindTurns?: number;
+  mirageTurns?: number;
   paralyzeTurns?: number;
   poisonTurns?: number;
   chakraTransfer?: { loss: number; gain: number };
@@ -768,6 +769,7 @@ export class LiveBattleSession {
         targetSide: defender.side,
         type: 'heal',
         blindTurns: defender.status.blindTurns,
+        mirageTurns: defender.status.mirageTurns,
         skillId: preHeal.id,
         skillName: preHeal.name,
         vfx: 'heal',
@@ -926,6 +928,7 @@ export class LiveBattleSession {
         type: 'chakra',
         vfx: 'illusion',
         value: drain.loss,
+        mirageTurns: actor.status.mirageTurns,
         floatingText: `奈落 -${mDmg}HP · ${drain.popup}`,
         floatingColor: '#ec407a',
         logText: `👁️ 【${actor.name}】深陷奈落幻觉，流失 ${mDmg} 点生命，${drain.log}！`,
@@ -1353,6 +1356,7 @@ export class LiveBattleSession {
             skillId: sk.id,
             skillName: sk.name,
             vfx: 'illusion',
+            mirageTurns: defender.status.mirageTurns,
             floatingText: '奈落见术! 烧血烧蓝',
             floatingColor: '#f06292',
             logText: `👁️ 【${actor.name}】追击发动【奈落见术】，【${defender.name}】生命与查克拉持续崩解！`,

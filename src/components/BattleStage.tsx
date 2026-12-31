@@ -194,11 +194,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       for (const event of events) {
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
-          || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined) {
+          || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
+          if (event.mirageTurns !== undefined) status.mirageTurns = event.mirageTurns;
           if (event.blindTurns !== undefined) {
             status.blindTurns = event.blindTurns;
             if (!status.blindTurns) {
@@ -285,7 +286,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const index = side === 'left' ? 'leftIdx' : 'rightIdx';
         const delta = before[side].hp - anim.visible[side].hp;
         if (before[index] !== anim.visible[index] || delta < 0) loss[side] = 0;
-        else if (delta > 0) loss[side] = delta;
+        else if (delta > 0) {
+          loss[side] = delta;
+          // A chakra event (Death Mirage) can also start a new HP loss.
+          anim[`${side}HitTimer`] = HIT_FRAMES;
+        }
       }
       anim.visible = { ...anim.visible, loss };
       setHudSnap(anim.visible);
@@ -996,7 +1001,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.drunkTurns > 0) pills.push({ label: '醉酒', color: '#42a5f5' });
     if (f.status.poisonTurns > 0) pills.push({ label: '剧毒', color: '#ab47bc' });
     if (f.status.blindTurns > 0) pills.push({ label: `致盲·${f.status.blindTurns}回合`, color: '#594099' });
-    if (f.status.mirageTurns > 0) pills.push({ label: '奈落烧蓝', color: '#ec407a' });
+    if (f.status.mirageTurns > 0) pills.push({ label: `奈落·${f.status.mirageTurns}回合`, color: '#ec407a' });
     if (f.status.fiveSealTurns > 0) pills.push({ label: '五行禁反', color: '#ffa726' });
     if (f.status.reaperSealTurns > 0) pills.push({ label: '尸鬼禁技', color: '#7e57c2' });
     if (f.status.doubleChakraTurns > 0) {
