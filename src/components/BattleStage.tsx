@@ -329,7 +329,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       // A full-health notice needs only text. Preserve separate cleanse effects.
       const recovery = ev.type === 'heal' && (ev.vfx === 'pet' || ev.vfx === 'heal');
       const effect = recovery ? (ev.value ? 'heal' : undefined) : ev.vfx;
-      if (effect && (!missed || projectile || effect === 'boltThrust')) {
+      if (effect && (!missed || projectile || effect === 'boltThrust' || effect === 'thunderfall')) {
         // A counter or follow-up starts at the preceding contact, from the
         // attacker's actual position at that point in the dash.
         const launch = projectile && (contact || missed) ? (delays[index - 1] ?? 0) : 0;
@@ -520,7 +520,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         drawSide('right', rightX);
 
         // 3. Draw Active Jutsu VFX
-        anim.vfxs = anim.vfxs.filter((vfx) => vfx.age < vfx.flightFrames + 5);
+        anim.vfxs = anim.vfxs.filter(vfx => vfx.age < (
+          vfx.type === 'thunderfall' && vfx.missed ? 8 : vfx.flightFrames + 5
+        ));
         anim.vfxs.forEach((vfx) => {
           if (vfx.age < 0) {
             // Charge at the moving hand even when the opponent will evade.
@@ -730,6 +732,36 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 ctx.stroke();
               }
             }
+          } else if (vfx.type === 'thunderfall' && vfx.missed) {
+            // Ground the miss away from the dodge. The next attack can land
+            // three frames later, so only fading ground arcs should remain then.
+            const inward = vfx.targetSide === 'left' ? 1 : -1;
+            const x = vfx.toX + inward * 24;
+            const age = vfx.age;
+            ctx.shadowColor = '#429fff';
+            ctx.shadowBlur = 8;
+            if (age < 3) {
+              ctx.globalAlpha = 1 - age / 3;
+              ctx.strokeStyle = '#98ceff';
+              ctx.lineWidth = 4 - age;
+              ctx.beginPath();
+              ctx.moveTo(x + inward * 20, floorY - 155);
+              ctx.lineTo(x - inward * 9, floorY - 88);
+              ctx.lineTo(x + inward * 10, floorY - 94);
+              ctx.lineTo(x, floorY);
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1 - age / 8;
+            ctx.strokeStyle = '#69adf5';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (const sign of [-1, 1]) {
+              const span = sign * (10 + age * 4);
+              ctx.moveTo(x + span * .3, floorY);
+              ctx.lineTo(x + span * .65, floorY - 7 + age);
+              ctx.lineTo(x + span, floorY);
+            }
+            ctx.stroke();
           } else if (vfx.type === 'thunder' || vfx.type === 'thunderfall') {
             ctx.shadowColor = '#429fff';
             ctx.shadowBlur = 14;

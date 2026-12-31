@@ -309,14 +309,22 @@ try {
         chakra: 100, hit: 0, dodge: 0, petId: null, speed: team === side ? 8 : 1,
         skills: team === side ? ['thunderfall', 'gale_palm'] : [],
       });
-      let misses;
-      const ctx = new Proxy({ fillText(t) { if (t.includes('MISS')) misses++; } },
+      let misses, bolt, tip, sparks;
+      const ctx = new Proxy({
+        fillText(t) { if (t.includes('MISS')) misses++; },
+        lineTo(x, y) { tip = [x, y]; },
+        stroke() {
+          if (this.strokeStyle === '#98ceff') bolt = tip;
+          if (this.strokeStyle === '#69adf5') sparks++;
+        },
+      },
         { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
       BattleStage({ title: 'chained dodges', bgType: 'forest_arena', initialSpeed: 1,
         leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
       canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
       for (let frame = 1; frame <= 60; frame++) {
-        misses = 0;
+        misses = sparks = 0;
+        bolt = undefined;
         if (frame === 55) Math.random = () => 0; // No dodge on the next turn.
         nextFrame(frame * 1000 / 60);
         if (frame < 45) continue;
@@ -324,6 +332,12 @@ try {
         const x = globalThis.stageHooks[target + 'X'];
         const shift = target === 'left' ? base - x : x - base;
         assert.equal(misses, Number(frame >= 48) + Number(!windHits && frame >= 51), where);
+        // A missed bolt grounds just inside the vacated lane. Only sparks
+        // remain by the time the next attack can reach the target.
+        const groundX = base + (target === 'left' ? 24 : -24);
+        assert.deepEqual(bolt, frame >= 48 && frame < 51 ? [groundX, 248] : undefined, where);
+        assert.equal(sparks > 0, frame >= 48 && frame < 56, where);
+        assert.equal(hud[target].status.paralyzeTurns, 0, where);
         assert.equal(hud[target].hp, windHits && frame >= 51 ? 4790 : 4900, where);
         if (frame === 45 || frame === 60 || (windHits && frame >= 51)) assert.equal(shift, 0, where);
         if (frame === 48 || (!windHits && frame >= 48 && frame <= 53)) assert.equal(shift, 66, where);
@@ -331,7 +345,7 @@ try {
       }
     }
   }
-  console.log('Chained lightning and wind dodge positions passed in both directions');
+  console.log('Missed lightning, ground sparks and chained wind dodge positions passed in both directions');
 
   // A thrown bomb travels before the target takes damage or responds.
   for (const side of ['left', 'right']) {
