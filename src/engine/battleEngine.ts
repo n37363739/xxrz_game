@@ -101,6 +101,7 @@ export interface BattleEvent {
   frozenTurns?: number;
   eightGates?: number;
   doubleChakraTurns?: number;
+  blindTurns?: number;
   paralyzeTurns?: number;
   poisonTurns?: number;
   chakraTransfer?: { loss: number; gain: number };
@@ -766,6 +767,7 @@ export class LiveBattleSession {
         actorSide: defender.side,
         targetSide: defender.side,
         type: 'heal',
+        blindTurns: defender.status.blindTurns,
         skillId: preHeal.id,
         skillName: preHeal.name,
         vfx: 'heal',
@@ -1047,6 +1049,7 @@ export class LiveBattleSession {
           skillName: sk.name,
           vfx: 'seal',
           value: h,
+          blindTurns: actor.status.blindTurns,
           floatingText: h ? `尾兽之心 +${h}` : '尾兽之心 · 生命已满',
           floatingColor: '#ffb74d',
           logText: `🦊 【${actor.name}】激发【尾兽之心】，驱散异常并补充查克拉，${h ? `恢复 ${h} 点生命` : '生命已满'}！`,
@@ -1363,6 +1366,7 @@ export class LiveBattleSession {
             skillId: sk.id,
             skillName: sk.name,
             vfx: 'illusion',
+            blindTurns: defender.status.blindTurns,
             floatingText: '黑暗行! 致盲',
             floatingColor: '#9575cd',
             logText: `🌑 【${actor.name}】追击发动【黑暗行之术】，剥夺对手视野！`,

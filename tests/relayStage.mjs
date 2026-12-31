@@ -806,13 +806,16 @@ try {
   const ctx = new Proxy({
     fillText(text) { labels.push(text); },
   }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+  const blindedHealer = makeHealer('left');
+  blindedHealer.status.blindTurns = 2;
   BattleStage({ title: 'heal', bgType: 'forest_arena', initialSpeed: 1,
-    leftTeam: [makeHealer('left')], rightTeam: [makeHealer('right')], onComplete: () => assert.fail('early finish') });
+    leftTeam: [blindedHealer], rightTeam: [makeHealer('right')], onComplete: () => assert.fail('early finish') });
   canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
   for (let frame = 1; frame <= 45; frame++) {
     labels = [];
     nextFrame(frame * 1000 / 60);
     if (frame < 37) continue;
+    assert.equal(hud.left.status.blindTurns, frame < 38 ? 2 : 0);
     assert.equal(hud.left.hp, frame < 38 ? 997 : 1000);
     assert.equal(labels.includes('尾兽之心 +3'), frame >= 38);
     assert.equal(hud.right.hp < 1000, frame >= 45);
@@ -950,6 +953,49 @@ try {
     }
   }
   console.log('Double chakra badge at contact, expiry, miss and interception passed');
+  // Blindness can start and be cleansed within a single combo.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['normal', 'cleanse', 'miss']) {
+      const rolls = [mode === 'miss' ? .999 : 0, 0, .99, .99, 0, 0, 0, 0, .99, .99, 0];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...makeHealer(team), hp: 1000, maxHp: 1000, def: 0, hit: 0, dodge: 0,
+        minAtk: 100, maxAtk: 100, speed: team === side ? 8 : 7,
+        skills: team === side ? ['darkness_genjutsu', 'gale_palm'] : mode === 'cleanse' ? ['pre_healing'] : [],
+      });
+      let veil;
+      const canvas = new Proxy({
+        ellipse(x) { if (this.fillStyle === '#281c49') veil = x; },
+        fillText(t) { labels.push(t); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      const badge = team => globalThis.stageHooks.badges(hud[team]).find(p => p.label.startsWith('致盲'))?.label;
+      BattleStage({ title: 'blindness', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      const changes = [];
+      for (let frame = 1; frame <= 180; frame++) {
+        labels = [];
+        veil = undefined;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, mode, frame].join('/');
+        if (frame <= 51) {
+          const active = mode !== 'miss' && frame >= 45 && !(mode === 'cleanse' && frame >= 51);
+          assert.equal(hud[target].status.blindTurns, active ? 2 : 0, where);
+          assert.equal(badge(target), active ? '致盲·2回合' : undefined, where);
+          assert.equal(veil, active ? globalThis.stageHooks[target + 'X'] : undefined, where);
+          assert.equal(labels.some(t => t.includes('阴愈净化')), mode === 'cleanse' && frame === 51, where);
+        }
+        assert.equal(badge(side), undefined, where);
+        if (changes.at(-1) !== badge(target)) changes.push(badge(target));
+      }
+      assert.deepEqual(changes, mode === 'miss' ? [] : mode === 'cleanse'
+        ? ['致盲·2回合', undefined] : ['致盲·2回合', '致盲·1回合', undefined], side + mode);
+    }
+  }
+  console.log('Blindness contact, cleanse, miss and expiry passed on both sides');
+
 
   // Both seals take effect at contact, before the optional wind follow-up.
   for (const [skill, status, notice, contact, follow] of [

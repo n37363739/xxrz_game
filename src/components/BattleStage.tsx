@@ -194,11 +194,17 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       for (const event of events) {
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
-          || event.doubleChakraTurns !== undefined) {
+          || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
+          if (event.blindTurns !== undefined) {
+            status.blindTurns = event.blindTurns;
+            if (!status.blindTurns) {
+              anim.vfxs = anim.vfxs.filter(fx => fx.skillId !== 'darkness_genjutsu' || fx.targetSide !== side || fx.age < 0);
+            }
+          }
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
           if (event.doubleChakraTurns !== undefined) status.doubleChakraTurns = event.doubleChakraTurns;
           if (event.eightGates !== undefined) status.eightGates = event.eightGates;
@@ -900,6 +906,26 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ctx.stroke();
               drawImpact(ctx, cx, cy, direction, progress, '#ff7926', true);
             }
+          } else if (vfx.skillId === 'darkness_genjutsu') {
+            // A closing violet eye follows the blinded fighter through a dodge.
+            const x = vfx.targetSide === 'left' ? leftX : rightX;
+            const y = floorY - 31;
+            const open = Math.max(0, 1 - vfx.age / 10);
+            ctx.fillStyle = '#281c49';
+            ctx.strokeStyle = '#c9aaff';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = '#8750d4';
+            ctx.shadowBlur = 9;
+            ctx.beginPath();
+            ctx.ellipse(x, y, 28 + 6 * p, 2 + 11 * open, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            if (open > 0) {
+              ctx.fillStyle = '#dfc7ff';
+              ctx.beginPath();
+              ctx.ellipse(x, y, 4, 9 * open, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
           } else if (vfx.type === 'earth' || vfx.type === 'bomb') {
             ctx.fillStyle = vfx.type === 'bomb' ? 'rgba(255, 160, 0, 0.75)' : 'rgba(189, 139, 76, 0.8)';
             ctx.beginPath();
@@ -969,6 +995,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.paralyzeTurns > 0) pills.push({ label: '麻痹', color: '#168eb5' });
     if (f.status.drunkTurns > 0) pills.push({ label: '醉酒', color: '#42a5f5' });
     if (f.status.poisonTurns > 0) pills.push({ label: '剧毒', color: '#ab47bc' });
+    if (f.status.blindTurns > 0) pills.push({ label: `致盲·${f.status.blindTurns}回合`, color: '#594099' });
     if (f.status.mirageTurns > 0) pills.push({ label: '奈落烧蓝', color: '#ec407a' });
     if (f.status.fiveSealTurns > 0) pills.push({ label: '五行禁反', color: '#ffa726' });
     if (f.status.reaperSealTurns > 0) pills.push({ label: '尸鬼禁技', color: '#7e57c2' });
