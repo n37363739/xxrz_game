@@ -296,6 +296,43 @@ try {
   }
   console.log('Multi-hit reactions passed in both directions');
 
+  // Slash lands at 45. Lightning misses at 48, then wind misses or hits at 51.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    const base = target === 'left' ? 215 : 645;
+    for (const windHits of [false, true]) {
+      const rolls = [0, 0, .99, .99, 0, .999, 0, windHits ? 0 : .999];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, minAtk: 100, maxAtk: 100, def: 0,
+        chakra: 100, hit: 0, dodge: 0, petId: null, speed: team === side ? 8 : 1,
+        skills: team === side ? ['thunderfall', 'gale_palm'] : [],
+      });
+      let misses;
+      const ctx = new Proxy({ fillText(t) { if (t.includes('MISS')) misses++; } },
+        { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'chained dodges', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 60; frame++) {
+        misses = 0;
+        if (frame === 55) Math.random = () => 0; // No dodge on the next turn.
+        nextFrame(frame * 1000 / 60);
+        if (frame < 45) continue;
+        const where = [target, windHits, frame].join('/');
+        const x = globalThis.stageHooks[target + 'X'];
+        const shift = target === 'left' ? base - x : x - base;
+        assert.equal(misses, Number(frame >= 48) + Number(!windHits && frame >= 51), where);
+        assert.equal(hud[target].hp, windHits && frame >= 51 ? 4790 : 4900, where);
+        if (frame === 45 || frame === 60 || (windHits && frame >= 51)) assert.equal(shift, 0, where);
+        if (frame === 48 || (!windHits && frame >= 48 && frame <= 53)) assert.equal(shift, 66, where);
+        assert.ok(shift >= 0 && shift <= 66, where);
+      }
+    }
+  }
+  console.log('Chained lightning and wind dodge positions passed in both directions');
+
   // A thrown bomb travels before the target takes damage or responds.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';

@@ -212,7 +212,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             anim.vfxs = anim.vfxs.filter(fx => fx.type !== 'ice' || fx.targetSide !== side || fx.age < 0);
           }
         }
-        if (event.type === 'damage') anim[`${event.targetSide}HitTimer`] = HIT_FRAMES;
+        if (event.type === 'damage') {
+          anim[`${event.targetSide}HitTimer`] = HIT_FRAMES;
+          anim[`${event.targetSide}Dodge`] = 9;
+        }
+        if (event.type === 'dodge') anim[`${event.targetSide}Dodge`] = 0;
         // Lethal damage alone can still be reversed by Creation Rebirth.
         if (event.type === 'ko') anim.koFrame[event.targetSide] = anim.clock.frame;
         if ((event.type === 'skill_banner' || event.type === 'heal') && event.skillName) {
@@ -316,10 +320,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       const contact = ev.type === 'damage' || !!ev.interceptedFrom;
       const missed = ev.type === 'dodge';
-      if (missed) {
-        if (ev.targetSide === 'left') anim.leftDodge = -delay;
-        else anim.rightDodge = -delay;
-      }
       const melee = (contact || missed) && isMeleeEffect(ev.vfx);
       if (melee && sourceSide !== ev.targetSide) {
         if (sourceSide === 'left') anim.leftDash = 0;
@@ -467,8 +467,26 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           ctx.fill();
         }
 
-        const leftX = 215 + dashOffset(anim.leftDash) - dodgeOffset(anim.leftDodge);
-        const rightX = 645 - dashOffset(anim.rightDash) + dodgeOffset(anim.rightDodge);
+        // Only anticipate the next contact. Keep the current dodge until it
+        // resolves, compressing the motion if a hit and a miss are close.
+        const evade = (side: 'left' | 'right') => {
+          const age = anim[`${side}Dodge`];
+          for (const { due, events } of anim.pending) {
+            const next = events.find(e => e.targetSide === side && (e.type === 'damage' || e.type === 'dodge'));
+            if (!next) continue;
+            const remaining = due - anim.clock.frame;
+            if (next.type === 'damage') {
+              // Fit the nine-frame recovery into the gap before impact.
+              return dodgeOffset(age * 9 / Math.min(9, age + remaining));
+            }
+            const sinceHit = HIT_FRAMES - anim[`${side}HitTimer`];
+            const lead = Math.min(5, sinceHit + remaining);
+            return Math.max(dodgeOffset(age), dodgeOffset(-remaining * 5 / lead));
+          }
+          return dodgeOffset(age);
+        };
+        const leftX = 215 + dashOffset(anim.leftDash) - evade('left');
+        const rightX = 645 - dashOffset(anim.rightDash) + evade('right');
         const floorY = 248;
 
         // 2. Draw Left & Right Chibi Fighters + Pets
