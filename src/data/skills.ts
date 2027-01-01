@@ -90,7 +90,7 @@ export const SKILLS: SkillDef[] = [
     procChance: 34,
     chakraCost: 30,
     cooldown: 4,
-    desc: '己方行动前沸腾查克拉，持续3回合所有技能触发率 +18%、攻击 +25%，每次出手自损4%当前体力。',
+    desc: '发动时消耗当前生命的 4%（至少保留 1 点），从本回合起持续 3 回合，技能触发率提高 18 个百分点，攻击提高 25%。',
     effectTag: '狂暴提速',
     iconColor: '#e04f33',
     iconSymbol: '燃',

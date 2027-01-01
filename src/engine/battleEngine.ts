@@ -84,6 +84,7 @@ export type BattleVfxType =
   | 'thrownBomb'
   | 'poisonDart'
   | 'net'
+  | 'steam'
   | 'illusion'
   | 'heal'
   | 'seal'
@@ -108,6 +109,7 @@ export interface BattleEvent {
   doubleChakraTurns?: number;
   drunkTurns?: number;
   netTurns?: number;
+  bloodboilTurns?: number;
   blindTurns?: number;
   mirageTurns?: number;
   paralyzeTurns?: number;
@@ -1058,17 +1060,20 @@ export class LiveBattleSession {
         });
       } else if (sk.id === 'bloodboil') {
         actor.status.bloodboilTurns = 3;
-        actor.hp = Math.max(1, actor.hp - Math.round(actor.hp * 0.04));
+        const before = actor.hp;
+        actor.hp = Math.max(1, before - Math.round(before * 0.04));
+        const cost = before - actor.hp;
         this.pushEvent({
           actorSide: actor.side,
           targetSide: actor.side,
           type: 'skill_banner',
           skillId: sk.id,
           skillName: sk.name,
-          vfx: 'fire',
-          floatingText: '热血沸腾! 触发+18%',
+          vfx: 'steam',
+          bloodboilTurns: actor.status.bloodboilTurns,
+          floatingText: cost ? `热血 -${cost}HP · 触发+18%` : '热血沸腾! 触发+18%',
           floatingColor: '#ff7043',
-          logText: `🔥 【${actor.name}】开启【热血】，全身蒸汽升腾，忍术触发率与攻击力暴涨！`,
+          logText: `🔥 【${actor.name}】开启【热血】${cost ? `，消耗 ${cost} 点生命` : ''}，技能触发率提高18个百分点，攻击提高25%！`,
         });
       } else if (sk.id === 'safety_net') {
         defender.status.netTurns = 2;

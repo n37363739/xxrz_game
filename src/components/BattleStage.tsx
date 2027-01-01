@@ -195,11 +195,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
           || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined
-          || event.drunkTurns !== undefined || event.netTurns !== undefined) {
+          || event.drunkTurns !== undefined || event.netTurns !== undefined || event.bloodboilTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
+          if (event.bloodboilTurns !== undefined) status.bloodboilTurns = event.bloodboilTurns;
           if (event.netTurns !== undefined) status.netTurns = event.netTurns;
           if (event.drunkTurns !== undefined) status.drunkTurns = event.drunkTurns;
           if (event.mirageTurns !== undefined) status.mirageTurns = event.mirageTurns;
@@ -272,7 +273,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         // The last event includes this frame's cast costs and gauges. Keep HP
         // tied to contact so a later hit cannot appear during the wind-up.
         const frame = events[events.length - 1];
-        const hit = events.findLast(e => e.interceptedFrom || e.type === 'damage' ||
+        const hit = events.findLast(e => e.interceptedFrom || e.bloodboilTurns !== undefined || e.type === 'damage' ||
           e.type === 'heal' || e.type === 'chakra' || e.type === 'ko');
         const old = anim.visible;
         anim.visible = {
@@ -704,6 +705,28 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           } else if (vfx.type === 'slash' || vfx.type === 'taijutsu') {
             const tint = vfx.blocked ? '#74dfff' : vfx.critical ? '#ff992e' : '#ffe5ad';
             drawImpact(ctx, vfx.toX, cy, direction, p, tint, vfx.critical);
+          } else if (vfx.type === 'steam') {
+            // Steam rises around the moving caster, without a projectile impact.
+            const x = vfx.targetSide === 'left' ? leftX : rightX;
+            ctx.strokeStyle = '#ff9f54';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = '#ff5722';
+            ctx.shadowBlur = 9;
+            ctx.beginPath();
+            ctx.ellipse(x, floorY + 34, 24 + 19 * p, 7 + 4 * p, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let i = 0; i < 6; i++) {
+              const rise = (p + (i % 3) / 3) % 1;
+              const dx = (i < 3 ? -1 : 1) * (23 + 6 * (i % 3));
+              const y = floorY + 36 - rise * 96;
+              ctx.globalAlpha = Math.sin(rise * Math.PI) * (1 - p);
+              ctx.strokeStyle = '#ffe0b2';
+              ctx.lineWidth = 4 - 2 * rise;
+              ctx.beginPath();
+              ctx.moveTo(x + dx, y);
+              ctx.bezierCurveTo(x + dx + 12, y - 10, x + dx - 12, y - 20, x + dx, y - 32);
+              ctx.stroke();
+            }
           } else if (vfx.type === 'fire') {
             ctx.globalCompositeOperation = 'lighter';
             for (let i = 1; i <= 14; i++) {

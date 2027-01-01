@@ -433,6 +433,48 @@ try {
   }
   console.log('Cast cost, doubled cost and infinite chakra passed on misses');
 
+  // Bloodboil spends HP at cast, even if the swing misses. No fireball hits the caster.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const [hp, chakra, miss] of [[1000, 100, false], [525, 100, true], [1, 100, false], [1000, 29, false]]) {
+      const cast = chakra >= 30;
+      const rolls = [...(cast ? [0] : []), miss ? .999 : 0];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: team === side ? hp : 1000, maxHp: 1000, chakra, maxChakra: 100,
+        hit: 0, dodge: 0, petId: null, infiniteChakra: false,
+        speed: team === side ? 8 : 1, skills: team === side ? ['bloodboil'] : [],
+      });
+      let auraX, labels;
+      const ctx = new Proxy({
+        ellipse(x) { if (this.strokeStyle === '#ff9f54') auraX = x; },
+        fillText(t) { labels.push(t); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'bloodboil', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 55; frame++) {
+        auraX = undefined;
+        labels = [];
+        globalThis.stageHooks.impacts = 0;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 37) continue;
+        const where = [side, hp, chakra, frame].join('/');
+        const active = cast && frame >= 38;
+        const cost = active ? Math.round(hp * .04) : 0;
+        assert.equal(hud[side].hp, hp - cost, where);
+        assert.equal(hud[side].chakra, active ? chakra - 30 : chakra, where);
+        assert.equal(hud[side].status.bloodboilTurns, active ? (frame < 45 ? 3 : 2) : 0, where);
+        assert.equal(hud[target].hp < 1000, !miss && frame >= 45, where);
+        assert.equal(labels.some(t => t.includes('热血 -' + cost + 'HP')), cost > 0, where);
+        assert.equal(auraX, active ? globalThis.stageHooks[side + 'X'] : undefined, where);
+        assert.equal(globalThis.stageHooks.impacts, Number(!miss && frame >= 45), where);
+      }
+    }
+  }
+  console.log('Bloodboil HP, aura, miss, low HP and insufficient chakra passed on both sides');
+
   // The follow-up must not overwrite the fireball cast while it is in flight.
   for (const side of ['left', 'right']) {
     Math.random = () => 0;
