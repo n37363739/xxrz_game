@@ -963,19 +963,20 @@ export class LiveBattleSession {
       spendSkillCost(defender, intr);
 
       if (intr.id === 'static_field') {
-        const shock = Math.max(1, Math.round(actor.hp * 0.12));
-        actor.hp = Math.max(1, actor.hp - shock);
+        const before = actor.hp;
+        actor.hp = Math.max(1, before - Math.max(1, Math.round(before * 0.12)));
+        const shock = before - actor.hp;
         this.pushEvent({
           actorSide: defender.side,
           targetSide: actor.side,
-          type: 'skill_banner',
+          type: shock > 0 ? 'damage' : 'skill_banner',
           skillId: intr.id,
           skillName: intr.name,
           vfx: 'thunder',
           value: shock,
-          floatingText: `静电结界 -${shock}`,
+          floatingText: shock ? `静电结界 -${shock}` : '静电结界 · 生命未减少',
           floatingColor: '#40c4ff',
-          logText: `⚡ 【${defender.name}】触发【静电结界】，电击削减【${actor.name}】12%当前生命（${shock}点）！`,
+          logText: `⚡ 【${defender.name}】触发【静电结界】，【${actor.name}】${shock ? `损失 ${shock} 点生命` : '仅剩 1 点生命，未再扣血'}！`,
         });
       } else if (intr.id === 'mud_river') {
         actor.status.paralyzeTurns = Math.max(actor.status.paralyzeTurns, 2);

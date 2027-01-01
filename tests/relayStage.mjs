@@ -474,6 +474,49 @@ try {
     }
   }
   console.log('Bloodboil HP, aura, miss, low HP and insufficient chakra passed on both sides');
+
+  // Static Field strikes before the opponent's swing and cannot take the last HP.
+  for (const side of ['left', 'right']) {
+    const caster = side === 'left' ? 'right' : 'left';
+    for (const [hp, chakra, loss] of [[1000, 100, 120], [2, 100, 1], [1, 100, 0], [1000, 35, 0]]) {
+      const cast = chakra >= 36;
+      Math.random = () => 0;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: team === side ? hp : 1000, maxHp: 1000, chakra, maxChakra: 100,
+        minAtk: 80, maxAtk: 80, hit: 0, dodge: 0, petId: null, infiniteChakra: false,
+        speed: team === side ? 8 : 1, skills: team === caster ? ['static_field'] : [],
+      });
+      let labels, fieldX;
+      const ctx = new Proxy({
+        fillText(t) { labels.push(t); },
+        ellipse(x) { if (this.strokeStyle === '#92f4ff') fieldX = x; },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      banner = null;
+      BattleStage({ title: 'static field', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 55; frame++) {
+        labels = [];
+        fieldX = undefined;
+        globalThis.stageHooks.hits = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 37) continue;
+        const where = [side, hp, chakra, frame].join('/');
+        const active = cast && frame >= 38;
+        assert.equal(hud[caster].chakra, active ? chakra - 36 : chakra, where);
+        assert.equal(hud[side].hp, active ? hp - loss : hp, where);
+        assert.equal(hud[caster].hp < 1000, frame >= 45, where);
+        assert.equal(hud.loss[side], active && frame < 50 ? loss : 0, where);
+        assert.equal(globalThis.stageHooks.hits.includes(side), active && loss > 0 && frame < 50, where);
+        assert.equal(banner?.side, active ? caster : undefined, where);
+        const notice = loss ? '静电结界 -' + loss : '静电结界 · 生命未减少';
+        assert.deepEqual(labels.filter(t => t.includes('静电结界')), active ? [notice] : [], where);
+        assert.equal(fieldX, active ? globalThis.stageHooks[side + 'X'] : undefined, where);
+      }
+    }
+  }
+  console.log('Static Field contact, movement, HP floor and insufficient chakra passed on both sides');
   // Quickstep accelerates the gauge at the last contact, without guaranteeing priority.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';

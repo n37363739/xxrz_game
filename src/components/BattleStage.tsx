@@ -230,7 +230,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (event.type === 'dodge') anim[`${event.targetSide}Dodge`] = 0;
         // Lethal damage alone can still be reversed by Creation Rebirth.
         if (event.type === 'ko') anim.koFrame[event.targetSide] = anim.clock.frame;
-        if ((event.type === 'skill_banner' || event.type === 'heal') && event.skillName) {
+        if ((event.type === 'skill_banner' || event.type === 'heal' || event.skillId === 'static_field') && event.skillName) {
           const side = event.actorSide;
           anim.bannerFrames = 52;
           setBanner({ side, text: `${anim.visible[side].name} · ${event.skillName}！` });
@@ -806,6 +806,28 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ctx.moveTo(x + span * .3, floorY);
               ctx.lineTo(x + span * .65, floorY - 7 + age);
               ctx.lineTo(x + span, floorY);
+            }
+            ctx.stroke();
+          } else if (vfx.skillId === 'static_field') {
+            // The shocked fighter can already be dashing. Anchor the field to
+            // their current pose and use simulation time so paused arcs stay still.
+            const x = vfx.targetSide === 'left' ? leftX : rightX;
+            const y = floorY - 9;
+            const radius = 36 + 8 * Math.sin(p * Math.PI);
+            ctx.shadowColor = '#268bff';
+            ctx.shadowBlur = 8;
+            ctx.strokeStyle = '#92f4ff';
+            ctx.lineWidth = 2.5 - p;
+            ctx.beginPath();
+            ctx.ellipse(x, y + 40, radius, 9, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            for (const sign of [-1, 1]) {
+              ctx.moveTo(x + sign * radius, y + 40);
+              for (let i = 1; i <= 8; i++) {
+                const jitter = Math.sin(i * 11 + vfx.age * 2 + sign) * 8;
+                ctx.lineTo(x + sign * (radius + jitter - i), y + 40 - 11 * i);
+              }
             }
             ctx.stroke();
           } else if (vfx.type === 'thunder' || vfx.type === 'thunderfall') {

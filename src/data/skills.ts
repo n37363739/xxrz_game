@@ -272,7 +272,7 @@ export const SKILLS: SkillDef[] = [
     procChance: 34,
     chakraCost: 36,
     cooldown: 3,
-    desc: '敌方行动前引爆雷电结界，直接按敌方当前生命的 12% 造成电击伤害（克制血牛坦克）。',
+    desc: '敌方行动前引爆雷电结界，直接按敌方当前生命的 12% 造成电击伤害，目标至少保留 1 点生命。',
     effectTag: '雷电削血',
     iconColor: '#38b6ff',
     iconSymbol: '电',
