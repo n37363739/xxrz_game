@@ -474,6 +474,47 @@ try {
     }
   }
   console.log('Bloodboil HP, aura, miss, low HP and insufficient chakra passed on both sides');
+  // Quickstep accelerates the gauge at the last contact, without guaranteeing priority.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['rival', 'wind', 'miss', 'full', 'no cast']) {
+      const rolls = [mode === 'no cast' ? .999 : 0, mode === 'miss' ? .999 : 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, chakra: 100, maxChakra: 100, hit: 0, dodge: 0,
+        petId: null, infiniteChakra: false, speed: team === side ? (mode === 'full' ? 15 : 8) : mode === 'rival' ? 7.9 : 1,
+        skills: team === side ? (mode === 'wind' ? ['quickstep', 'gale_palm'] : ['quickstep']) : [],
+      });
+      let labels;
+      const ctx = new Proxy({ fillText(t) { labels.push(t); } },
+        { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'quickstep', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 56; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, mode, frame].join('/');
+        const finish = mode === 'wind' ? 51 : 45;
+        const gain = mode === 'wind' ? 73 : 85;
+        assert.equal(labels.some(t => t.includes('二连动')), false, where);
+        const notice = mode === 'full' ? '瞬步 行动条已满' : '瞬步 行动条 +' + gain;
+        const settled = frame >= finish && mode !== 'no cast';
+        assert.deepEqual(labels.filter(t => t.startsWith('瞬步 行动条')), settled ? [notice] : [], where);
+        if (frame < 56) {
+          const start = mode === 'full' ? 110 : 12;
+          const end = mode === 'wind' || mode === 'full' ? 100 : 97;
+          if (mode !== 'no cast' || frame >= finish) assert.equal(hud[side].atb, settled ? end : start, where);
+          assert.equal(hud[target].hp < 5000, mode !== 'miss' && frame >= 45, where);
+        } else if (mode === 'rival') {
+          assert.equal(globalThis.stageHooks.attacker, target, where);
+        }
+      }
+    }
+  }
+  console.log('Quickstep gauge at finish, cap, rival priority, miss and failed cast passed');
 
   // The follow-up must not overwrite the fireball cast while it is in flight.
   for (const side of ['left', 'right']) {

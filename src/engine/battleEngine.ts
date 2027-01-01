@@ -887,7 +887,20 @@ export class LiveBattleSession {
     let triggeredQuickstep = false;
     const finishAction = () => {
       this.decrementEndTurnBuffs(actor);
-      if (triggeredQuickstep) actor.atb = Math.min(100, actor.atb + 85);
+      if (triggeredQuickstep) {
+        const before = actor.atb;
+        actor.atb = Math.min(100, before + 85);
+        const gain = Math.max(0, Number((actor.atb - before).toFixed(2)));
+        this.pushEvent({
+          actorSide: actor.side,
+          targetSide: actor.side,
+          type: 'status',
+          skillId: 'quickstep',
+          floatingText: gain ? `瞬步 行动条 +${gain}` : '瞬步 行动条已满',
+          floatingColor: '#80ebd8',
+          logText: gain ? `【${actor.name}】瞬步结算，行动条增加 ${gain} 点。` : `【${actor.name}】瞬步结算，行动条已满。`,
+        });
+      }
     };
     // A relay invalidates this turn's fighter references. Finish the surviving
     // actor's action once, but never send more attacks to a retired target.
@@ -1098,9 +1111,9 @@ export class LiveBattleSession {
           skillId: sk.id,
           skillName: sk.name,
           vfx: 'wind',
-          floatingText: '瞬步残影! 二连动',
+          floatingText: '瞬步蓄势',
           floatingColor: '#4db6ac',
-          logText: `💨 【${actor.name}】踏出【瞬步】，行动后将立即衔接高速二连击！`,
+          logText: `💨 【${actor.name}】踏出【瞬步】，本次行动结束时加快行动条！`,
         });
       } else if (sk.id === 'detonating_clay') {
         const res = rollAttackDamage(actor, defender, sk.damageMult ?? 1.65, { isFiveElement: true });
