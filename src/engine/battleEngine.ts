@@ -83,6 +83,7 @@ export type BattleVfxType =
   | 'bomb'
   | 'thrownBomb'
   | 'poisonDart'
+  | 'net'
   | 'illusion'
   | 'heal'
   | 'seal'
@@ -106,6 +107,7 @@ export interface BattleEvent {
   eightGates?: number;
   doubleChakraTurns?: number;
   drunkTurns?: number;
+  netTurns?: number;
   blindTurns?: number;
   mirageTurns?: number;
   paralyzeTurns?: number;
@@ -1076,7 +1078,8 @@ export class LiveBattleSession {
           type: 'skill_banner',
           skillId: sk.id,
           skillName: sk.name,
-          vfx: 'bomb',
+          vfx: 'net',
+          netTurns: defender.status.netTurns,
           floatingText: '天罗地网 -40%闪避',
           floatingColor: '#bcaaa4',
           logText: `🕸️ 【${actor.name}】撒出【天罗地网】，【${defender.name}】闪避率大幅下降！`,

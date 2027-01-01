@@ -1088,6 +1088,55 @@ try {
   }
   console.log('Mirage HP feedback, empty chakra, cleanse and expiry passed in both directions');
 
+  // The net is cast before the swing. Even a successful dodge carries it along.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['hit', 'dodge', 'no cast']) {
+      const rolls = [mode === 'no cast' ? .99 : 0, mode === 'dodge' ? .99 : 0];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...makeHealer(team), hp: 5000, maxHp: 5000, hit: 0, dodge: team === target ? 800 : 0,
+        speed: team === side ? 8 : 7, maxChakra: 100, infiniteChakra: false,
+        skills: team === side ? ['safety_net'] : [],
+      });
+      let netX, blast;
+      const canvas = new Proxy({
+        ellipse(x) { if (this.strokeStyle === '#ffd28b') netX = x; },
+        arc() { if (this.fillStyle === 'rgba(255, 160, 0, 0.75)') blast = true; },
+        fillText(t) { labels.push(t); },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'net', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => canvas };
+      const changes = [];
+      for (let frame = 1; frame <= 160; frame++) {
+        labels = [];
+        netX = undefined;
+        blast = false;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 37) continue;
+        const where = [side, mode, frame].join('/');
+        const active = mode !== 'no cast' && frame >= 38;
+        const turns = hud[target].status.netTurns;
+        if (frame <= 55) {
+          assert.equal(hud[side].chakra, active ? 78 : 100, where);
+          assert.equal(labels.some(t => t.includes('天罗地网')), active, where);
+          assert.equal(turns, active ? 2 : 0, where);
+          assert.equal(hud[target].hp < 5000, frame >= 45 && mode !== 'dodge', where);
+        }
+        assert.equal(blast, false, where);
+        assert.equal(netX, active && frame < 56 ? globalThis.stageHooks[target + 'X'] : undefined, where);
+        if (mode === 'dodge' && frame === 45) assert.equal(netX, target === 'left' ? 149 : 711, where);
+        assert.equal(hud[side].status.netTurns, 0, where);
+        const badge = globalThis.stageHooks.badges(hud[target]).find(p => p.label.startsWith('网缚'));
+        assert.equal(badge?.label, turns ? `网缚·${turns}回合` : undefined, where);
+        if (turns !== (changes.at(-1) ?? 0)) changes.push(turns);
+      }
+      assert.deepEqual(changes, mode === 'no cast' ? [] : [2, 1, 0], side + mode);
+    }
+  }
+  console.log('Net cast, dodge tracking, expiry and failed cast passed in both directions');
+
 
 
   // Both seals take effect at contact, before the optional wind follow-up.

@@ -195,11 +195,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
           || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined
-          || event.drunkTurns !== undefined) {
+          || event.drunkTurns !== undefined || event.netTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
+          if (event.netTurns !== undefined) status.netTurns = event.netTurns;
           if (event.drunkTurns !== undefined) status.drunkTurns = event.drunkTurns;
           if (event.mirageTurns !== undefined) status.mirageTurns = event.mirageTurns;
           if (event.blindTurns !== undefined) {
@@ -913,6 +914,34 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ctx.stroke();
               drawImpact(ctx, cx, cy, direction, progress, '#ff7926', true);
             }
+          } else if (vfx.type === 'net') {
+            // Open above the target, then cinch around the moving fighter.
+            const x = vfx.targetSide === 'left' ? leftX : rightX;
+            const spread = Math.min(1, vfx.age / 4);
+            const settle = Math.min(1, Math.max(0, (vfx.age - 4) / 5));
+            const y = floorY - 55 + 46 * spread;
+            const rx = 18 + 35 * spread - 14 * settle;
+            const ry = 10 + 36 * spread + 3 * settle;
+            ctx.strokeStyle = '#ffd28b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.clip();
+            ctx.beginPath();
+            for (const sign of [-1, 1]) {
+              for (let i = -5; i <= 5; i++) {
+                const knot = x + rx * i / 3;
+                ctx.moveTo(knot - sign * rx, y - ry);
+                ctx.quadraticCurveTo(knot, y + 14 * settle, knot + sign * rx, y + ry);
+              }
+            }
+            ctx.strokeStyle = '#49321e';
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+            ctx.strokeStyle = '#ffdc9c';
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
           } else if (vfx.skillId === 'darkness_genjutsu') {
             // A closing violet eye follows the blinded fighter through a dodge.
             const x = vfx.targetSide === 'left' ? leftX : rightX;
@@ -1000,6 +1029,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.invincibleTurns > 0) pills.push({ label: '祈祷无敌', color: '#fbc02d' });
     if (f.status.frozenTurns > 0) pills.push({ label: '冰封', color: '#29b6f6' });
     if (f.status.paralyzeTurns > 0) pills.push({ label: '麻痹', color: '#168eb5' });
+    if (f.status.netTurns > 0) pills.push({ label: `网缚·${f.status.netTurns}回合`, color: '#855022' });
     if (f.status.drunkTurns > 0) pills.push({ label: '醉酒', color: '#42a5f5' });
     if (f.status.poisonTurns > 0) pills.push({ label: '剧毒', color: '#ab47bc' });
     if (f.status.blindTurns > 0) pills.push({ label: `致盲·${f.status.blindTurns}回合`, color: '#594099' });
