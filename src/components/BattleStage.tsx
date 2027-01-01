@@ -303,12 +303,21 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   const advanceBattle = useEffectEvent(() => {
     const sess = session;
-    const newEvents: BattleEvent[] = sess.stepTick();
     const anim = animStateRef.current;
+    const newEvents: BattleEvent[] = sess.stepTick((leftAtb, rightAtb) => {
+      const old = anim.visible;
+      anim.visible = {
+        ...old,
+        left: { ...old.left, atb: leftAtb },
+        right: { ...old.right, atb: rightAtb },
+      };
+    });
 
     // A late interception must not keep the actor disguised into the next turn.
     anim.leftSubLogTimer = anim.rightSubLogTimer = 0;
     const delays = contactFrames(newEvents);
+    // A normal swing has no banner to refresh the HUD before its contact frame.
+    if (delays[0] > 0) setHudSnap(anim.visible);
     newEvents.forEach((ev, index) => {
       const delay = delays[index];
       const due = anim.clock.frame + delay;

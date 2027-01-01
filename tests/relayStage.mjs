@@ -506,7 +506,8 @@ try {
         if (frame < 56) {
           const start = mode === 'full' ? 110 : 12;
           const end = mode === 'wind' || mode === 'full' ? 100 : 97;
-          if (mode !== 'no cast' || frame >= finish) assert.equal(hud[side].atb, settled ? end : start, where);
+          assert.equal(hud[side].atb, settled ? end : start, where);
+          if (mode === 'no cast') assert.equal(hud[target].atb, 14, where);
           assert.equal(hud[target].hp < 5000, mode !== 'miss' && frame >= 45, where);
         } else if (mode === 'rival') {
           assert.equal(globalThis.stageHooks.attacker, target, where);
@@ -694,16 +695,21 @@ try {
     for (let frame = 1; frame <= 57; frame++) {
       hooks.steps.current++;
       nextFrame(now += 16);
-      if (frame < 44) continue;
+      if (frame < 37) continue;
+      const started = frame < 38 ? 0 : frame < 56 ? 1 : 2;
+      const gauges = [12 * started, 14 * started];
+      assert.deepEqual([hud.left.atb, hud.right.atb], gauges, [speed, frame].join('/'));
+      if (frame < 45) assert.equal(hud.right.hp, 5000);
       const expected = frame >= 45 && frame < 57 ? 5000 - hud.right.hp : 0;
       if (frame === 45) assert.ok(expected > 0);
       assert.equal(hud.loss.right, expected);
       nextFrame(now += 1000);
+      assert.deepEqual([hud.left.atb, hud.right.atb], gauges);
       assert.equal(hud.loss.right, expected);
     }
     hooks.paused = false;
   }
-  console.log('Damage segment follows simulation frames at all paused speeds');
+  console.log('Swing gauges and damage segment follow simulation frames at all paused speeds');
 
   // Show both sides of the chakra transfer only on a connected follow-up.
   for (const side of ['left', 'right']) {
@@ -1523,10 +1529,11 @@ try {
           if (fire) assert.equal(fireX, from + (860 - 2 * from) * ((frame - 38) / 13), where);
           else assert.equal(hooks.attacker, side, where);
         }
-        if (frame === contact) {
-          assert.equal(banner.side, target, where);
-          assert.equal(hud[target].atb, prayer ? 14 : 44, where);
+        if (frame < 56) {
+          assert.equal(hud[side].atb, 12, where);
+          assert.equal(hud[target].atb, !prayer && frame >= contact ? 44 : 14, where);
         }
+        if (frame === contact) assert.equal(banner.side, target, where);
       }
     }
   }

@@ -1517,7 +1517,7 @@ export class LiveBattleSession {
   }
 
   // Advance ATB until next meaningful action or tick increment
-  stepTick(): BattleEvent[] {
+  stepTick(onActionStart?: (leftAtb: number, rightAtb: number) => void): BattleEvent[] {
     if (this.finished) return [];
     const startLen = this.events.length;
     this.tick++;
@@ -1537,13 +1537,12 @@ export class LiveBattleSession {
     this.right.atb += calcEffSpeed(this.right) * 14;
 
     if (this.left.atb >= 100 || this.right.atb >= 100) {
-      if (this.left.atb >= this.right.atb) {
-        this.left.atb -= 100;
-        this.executeTurn(this.left, this.right);
-      } else {
-        this.right.atb -= 100;
-        this.executeTurn(this.right, this.left);
-      }
+      const leftActs = this.left.atb >= this.right.atb;
+      const actor = leftActs ? this.left : this.right;
+      actor.atb -= 100;
+      // Capture the turn cost before a reaction or follow-up changes either gauge.
+      onActionStart?.(this.left.atb, this.right.atb);
+      this.executeTurn(actor, leftActs ? this.right : this.left);
     }
 
     return this.events.slice(startLen);
