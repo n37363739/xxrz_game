@@ -807,7 +807,8 @@ try {
     fillText(text) { labels.push(text); },
   }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
   const blindedHealer = makeHealer('left');
-  blindedHealer.status.blindTurns = 2;
+  Object.assign(blindedHealer.status, { blindTurns: 2, drunkTurns: 2, paralyzeTurns: 2 });
+  blindedHealer.speed = 11; // Still acts on frame 38 with paralysis.
   BattleStage({ title: 'heal', bgType: 'forest_arena', initialSpeed: 1,
     leftTeam: [blindedHealer], rightTeam: [makeHealer('right')], onComplete: () => assert.fail('early finish') });
   canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
@@ -815,13 +816,58 @@ try {
     labels = [];
     nextFrame(frame * 1000 / 60);
     if (frame < 37) continue;
-    assert.equal(hud.left.status.blindTurns, frame < 38 ? 2 : 0);
+    for (const key of ['blindTurns', 'drunkTurns', 'paralyzeTurns']) {
+      assert.equal(hud.left.status[key], frame < 38 ? 2 : 0, key);
+    }
     assert.equal(hud.left.hp, frame < 38 ? 997 : 1000);
     assert.equal(labels.includes('尾兽之心 +3'), frame >= 38);
     assert.equal(hud.right.hp < 1000, frame >= 45);
     if (frame >= 38) assert.match(banner.text, /尾兽之心/);
   }
   console.log('Recovery popup and HUD timing passed');
+
+  const beforeCleanseRandom = Math.random;
+  // A cleanse must remove old badges before a queued dart can apply fresh poison.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const dartHits of [false, true]) {
+      const rolls = [0, 0, .99, .99, 0, 0, dartHits ? 0 : .999];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => {
+        const fighter = makeHealer(team);
+        if (team === target) Object.assign(fighter.status, {
+          drunkTurns: 2, poisonTurns: 2, paralyzeTurns: 2, blindTurns: 2, mirageTurns: 2,
+          doubleChakraTurns: 1,
+        });
+        return { ...fighter, hp: 800, maxHp: 1000, def: 0, minAtk: 100, maxAtk: 100,
+          hit: 0, dodge: 0, speed: team === side ? 8 : 1, chakra: 300, maxChakra: 300,
+          skills: team === side ? ['puppet'] : ['pre_healing'] };
+      };
+      BattleStage({ title: 'cleanse before dart', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 52; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 44) continue;
+        const where = [side, dartHits, frame].join('/');
+        const status = hud[target].status;
+        const poisoned = dartHits && frame >= 51;
+        assert.equal(labels.some(t => t.includes('阴愈净化')), frame >= 45, where);
+        assert.equal(status.doubleChakraTurns, 1, where);
+        assert.equal(status.poisonTurns, poisoned ? 3 : frame < 45 ? 2 : 0, where);
+        for (const key of ['paralyzeTurns', 'drunkTurns', 'blindTurns', 'mirageTurns']) {
+          assert.equal(status[key], frame < 45 ? 2 : 0, where + key);
+        }
+        const pills = globalThis.stageHooks.badges(hud[target]).map(p => p.label);
+        assert.equal(pills.includes('剧毒'), frame < 45 || poisoned, where);
+        assert.equal(pills.includes('麻痹'), frame < 45, where);
+        assert.equal(pills.includes('醉酒'), frame < 45, where);
+      }
+    }
+  }
+  Math.random = beforeCleanseRandom;
+  console.log('Cleanse before fresh dart poison or dodge passed on both sides');
 
   // Recovery belongs to the moving fighter, not the empty starting spot.
   for (const side of ['left', 'right']) {

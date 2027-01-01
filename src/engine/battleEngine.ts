@@ -31,6 +31,10 @@ export interface FighterStatus {
   weakDefTurns: number;   // 莲花虚弱
 }
 
+// Apply and publish the same status changes at the instant of each cleanse.
+const heartCleanse = { drunkTurns: 0, poisonTurns: 0, paralyzeTurns: 0, blindTurns: 0 } as const;
+const preHealCleanse = { ...heartCleanse, mirageTurns: 0 } as const;
+
 export interface BattleFighter {
   id: string;
   name: string;
@@ -101,6 +105,7 @@ export interface BattleEvent {
   frozenTurns?: number;
   eightGates?: number;
   doubleChakraTurns?: number;
+  drunkTurns?: number;
   blindTurns?: number;
   mirageTurns?: number;
   paralyzeTurns?: number;
@@ -759,24 +764,19 @@ export class LiveBattleSession {
     if (preHeal && defender.hp < defender.maxHp * 0.82 && canCastSkill(defender, preHeal)) {
       spendSkillCost(defender, preHeal);
       const healAmt = restoreHp(defender, defender.maxHp * 0.22);
-      defender.status.drunkTurns = 0;
-      defender.status.poisonTurns = 0;
-      defender.status.mirageTurns = 0;
-      defender.status.paralyzeTurns = 0;
-      defender.status.blindTurns = 0;
+      Object.assign(defender.status, preHealCleanse);
       this.pushEvent({
         actorSide: defender.side,
         targetSide: defender.side,
         type: 'heal',
-        blindTurns: defender.status.blindTurns,
-        mirageTurns: defender.status.mirageTurns,
+        ...preHealCleanse,
         skillId: preHeal.id,
         skillName: preHeal.name,
         vfx: 'heal',
         value: healAmt,
         floatingText: `阴愈净化 +${healAmt}`,
         floatingColor: '#69f0ae',
-        logText: `💚 【${defender.name}】发动【阴愈伤灭】回复 ${healAmt} 生命并净化全部负面状态！`,
+        logText: `💚 【${defender.name}】发动【阴愈伤灭】回复 ${healAmt} 生命并净化醉酒、剧毒、麻痹、致盲和奈落！`,
       });
     }
 
@@ -1038,10 +1038,7 @@ export class LiveBattleSession {
       spendSkillCost(actor, sk);
 
       if (sk.id === 'tailed_beast_heart') {
-        actor.status.drunkTurns = 0;
-        actor.status.poisonTurns = 0;
-        actor.status.paralyzeTurns = 0;
-        actor.status.blindTurns = 0;
+        Object.assign(actor.status, heartCleanse);
         const h = restoreHp(actor, actor.maxHp * 0.08);
         actor.chakra = Math.min(actor.maxChakra, actor.chakra + Math.round(actor.maxChakra * 0.08));
         this.pushEvent({
@@ -1052,7 +1049,7 @@ export class LiveBattleSession {
           skillName: sk.name,
           vfx: 'seal',
           value: h,
-          blindTurns: actor.status.blindTurns,
+          ...heartCleanse,
           floatingText: h ? `尾兽之心 +${h}` : '尾兽之心 · 生命已满',
           floatingColor: '#ffb74d',
           logText: `🦊 【${actor.name}】激发【尾兽之心】，驱散异常并补充查克拉，${h ? `恢复 ${h} 点生命` : '生命已满'}！`,

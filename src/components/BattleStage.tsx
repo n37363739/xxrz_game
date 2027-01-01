@@ -194,11 +194,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       for (const event of events) {
         if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
-          || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined) {
+          || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined
+          || event.drunkTurns !== undefined) {
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
           const status = { ...fighter.status };
+          if (event.drunkTurns !== undefined) status.drunkTurns = event.drunkTurns;
           if (event.mirageTurns !== undefined) status.mirageTurns = event.mirageTurns;
           if (event.blindTurns !== undefined) {
             status.blindTurns = event.blindTurns;
