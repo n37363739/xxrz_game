@@ -19,6 +19,7 @@ export interface FighterStatus {
   bloodboilTurns: number; // 热血(+18%触发,+25%攻)
   frozenTurns: number;    // 结晶之刃冻结
   stunTurns: number;      // 眩晕/色诱跳过回合
+  mudTurns: number;       // 土流大河只减速，不改变闪避
   paralyzeTurns: number;  // 麻痹(降速降闪)
   poisonTurns: number;    // 傀儡剧毒
   mirageTurns: number;    // 奈落见术(烧血烧蓝)
@@ -32,7 +33,7 @@ export interface FighterStatus {
 }
 
 // Apply and publish the same status changes at the instant of each cleanse.
-const heartCleanse = { drunkTurns: 0, poisonTurns: 0, paralyzeTurns: 0, blindTurns: 0 } as const;
+const heartCleanse = { mudTurns: 0, drunkTurns: 0, poisonTurns: 0, paralyzeTurns: 0, blindTurns: 0 } as const;
 const preHealCleanse = { ...heartCleanse, mirageTurns: 0 } as const;
 
 export interface BattleFighter {
@@ -112,6 +113,7 @@ export interface BattleEvent {
   bloodboilTurns?: number;
   blindTurns?: number;
   mirageTurns?: number;
+  mudTurns?: number;
   paralyzeTurns?: number;
   poisonTurns?: number;
   chakraTransfer?: { loss: number; gain: number };
@@ -139,6 +141,7 @@ export function createEmptyStatus(): FighterStatus {
     bloodboilTurns: 0,
     frozenTurns: 0,
     stunTurns: 0,
+    mudTurns: 0,
     paralyzeTurns: 0,
     poisonTurns: 0,
     mirageTurns: 0,
@@ -780,7 +783,7 @@ export class LiveBattleSession {
         value: healAmt,
         floatingText: `阴愈净化 +${healAmt}`,
         floatingColor: '#69f0ae',
-        logText: `💚 【${defender.name}】发动【阴愈伤灭】回复 ${healAmt} 生命并净化醉酒、剧毒、麻痹、致盲和奈落！`,
+        logText: `💚 【${defender.name}】发动【阴愈伤灭】回复 ${healAmt} 生命并净化醉酒、剧毒、泥沼、麻痹、致盲和奈落！`,
       });
     }
 
@@ -979,7 +982,7 @@ export class LiveBattleSession {
           logText: `⚡ 【${defender.name}】触发【静电结界】，【${actor.name}】${shock ? `损失 ${shock} 点生命` : '仅剩 1 点生命，未再扣血'}！`,
         });
       } else if (intr.id === 'mud_river') {
-        actor.status.paralyzeTurns = Math.max(actor.status.paralyzeTurns, 2);
+        actor.status.mudTurns = Math.max(actor.status.mudTurns, 2);
         this.pushEvent({
           actorSide: defender.side,
           targetSide: actor.side,
@@ -987,6 +990,7 @@ export class LiveBattleSession {
           skillId: intr.id,
           skillName: intr.name,
           vfx: 'earth',
+          mudTurns: actor.status.mudTurns,
           floatingText: '土流大河 减速!',
           floatingColor: '#d4a359',
           logText: `🌊 【${defender.name}】发动【土流大河】，令【${actor.name}】深陷泥沼速度骤降！`,
@@ -1520,6 +1524,7 @@ export class LiveBattleSession {
     if (actor.status.drunkTurns > 0) actor.status.drunkTurns--;
     if (actor.status.mistTurns > 0) actor.status.mistTurns--;
     if (actor.status.bloodboilTurns > 0) actor.status.bloodboilTurns--;
+    if (actor.status.mudTurns > 0) actor.status.mudTurns--;
     if (actor.status.paralyzeTurns > 0) actor.status.paralyzeTurns--;
     if (actor.status.blindTurns > 0) actor.status.blindTurns--;
     if (actor.status.netTurns > 0) actor.status.netTurns--;
@@ -1543,7 +1548,8 @@ export class LiveBattleSession {
 
     const calcEffSpeed = (f: BattleFighter) => {
       let s = f.speed * (1 + f.status.eightGates * 0.08);
-      if (f.status.paralyzeTurns > 0) s *= 0.72;
+      // Both effects share one speed penalty. Only paralysis affects dodge.
+      if (f.status.paralyzeTurns > 0 || f.status.mudTurns > 0) s *= 0.72;
       return Math.max(0.5, s);
     };
 

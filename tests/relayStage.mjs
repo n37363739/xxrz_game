@@ -556,6 +556,51 @@ try {
     }
   }
   console.log('Waterfall interruption, miss, interception and mitigation passed on both sides');
+
+  // Mud slows the next gauge fill but must not grant paralysis accuracy.
+  for (const side of ['left', 'right']) {
+    const caster = side === 'left' ? 'right' : 'left';
+    for (const mode of ['mud', 'both', 'cleanse', 'no cast']) {
+      const make = team => {
+        const fighter = buildEnemyFighter(getLasNochesEnemy(1), team);
+        if (team === side && mode === 'both') fighter.status.paralyzeTurns = 2;
+        return {
+          ...fighter, hp: 5000, maxHp: 5000, hit: 0, dodge: 0, petId: null,
+          chakra: mode === 'no cast' ? 29 : 100, maxChakra: 100, infiniteChakra: false,
+          speed: team === caster ? 7 : mode === 'both' ? 8 / .72 : 8,
+          skills: team === caster ? ['mud_river'] : mode === 'cleanse' ? ['tailed_beast_heart'] : [],
+        };
+      };
+      Math.random = () => 0;
+      let labels;
+      const ctx = new Proxy({ fillText(t) { labels.push(t); } },
+        { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'mud river', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 63; frame++) {
+        if (frame === 55) Math.random = () => .95; // Misses 88% base accuracy, hits with paralysis.
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, mode, frame].join('/');
+        const slowed = mode === 'mud' || mode === 'both';
+        const badges = globalThis.stageHooks.badges(hud[side]).map(p => p.label);
+        assert.equal(hud[caster].chakra, mode === 'no cast' ? 29 : 70, where);
+        assert.equal(badges.includes('麻痹'), mode === 'both', where);
+        assert.equal(badges.includes('泥沼减速'), slowed, where);
+        assert.equal(hud[side].status.mudTurns, slowed ? (frame < 45 ? 2 : 1) : 0, where);
+        const expected = frame < 56 ? 12 : 12 + (mode === 'mud' ? 80.64 : 112);
+        assert.ok(Math.abs(hud[side].atb - expected) < .001, where);
+        if (frame === 63) assert.equal(hud[side].hp < 5000, mode === 'both', where);
+      }
+      // The faster rival can act again before the slowed fighter.
+      for (let frame = 64; frame <= 105; frame++) nextFrame(frame * 1000 / 60);
+      assert.equal(hud[side].status.mudTurns, 0, side + mode);
+      assert.ok(!globalThis.stageHooks.badges(hud[side]).some(p => p.label === '泥沼减速'));
+    }
+  }
+  console.log('Mud slow, independent dodge, paralysis and cleanse passed on both sides');
   // Quickstep accelerates the gauge at the last contact, without guaranteeing priority.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';
@@ -1007,7 +1052,7 @@ try {
       const make = team => {
         const fighter = makeHealer(team);
         if (team === target) Object.assign(fighter.status, {
-          drunkTurns: 2, poisonTurns: 2, paralyzeTurns: 2, blindTurns: 2, mirageTurns: 2,
+          drunkTurns: 2, poisonTurns: 2, mudTurns: 2, paralyzeTurns: 2, blindTurns: 2, mirageTurns: 2,
           doubleChakraTurns: 1,
         });
         return { ...fighter, hp: 800, maxHp: 1000, def: 0, minAtk: 100, maxAtk: 100,
@@ -1027,7 +1072,7 @@ try {
         assert.equal(labels.some(t => t.includes('阴愈净化')), frame >= 45, where);
         assert.equal(status.doubleChakraTurns, 1, where);
         assert.equal(status.poisonTurns, poisoned ? 3 : frame < 45 ? 2 : 0, where);
-        for (const key of ['paralyzeTurns', 'drunkTurns', 'blindTurns', 'mirageTurns']) {
+        for (const key of ['mudTurns', 'paralyzeTurns', 'drunkTurns', 'blindTurns', 'mirageTurns']) {
           assert.equal(status[key], frame < 45 ? 2 : 0, where + key);
         }
         const pills = globalThis.stageHooks.badges(hud[target]).map(p => p.label);

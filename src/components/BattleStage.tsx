@@ -192,7 +192,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const before = anim.visible;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
-        if (event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
+        if (event.mudTurns !== undefined || event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
           || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined
           || event.drunkTurns !== undefined || event.netTurns !== undefined || event.bloodboilTurns !== undefined) {
@@ -213,6 +213,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
           if (event.doubleChakraTurns !== undefined) status.doubleChakraTurns = event.doubleChakraTurns;
           if (event.eightGates !== undefined) status.eightGates = event.eightGates;
+          if (event.mudTurns !== undefined) status.mudTurns = event.mudTurns;
           if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
           if (event.poisonTurns !== undefined) status.poisonTurns = event.poisonTurns;
           if (event.fiveSealTurns !== undefined) status.fiveSealTurns = event.fiveSealTurns;
@@ -1082,6 +1083,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.mistTurns > 0) pills.push({ label: '雾隐+闪', color: '#26a69a' });
     if (f.status.invincibleTurns > 0) pills.push({ label: '祈祷无敌', color: '#fbc02d' });
     if (f.status.frozenTurns > 0) pills.push({ label: '冰封', color: '#29b6f6' });
+    if (f.status.mudTurns > 0) pills.push({ label: '泥沼减速', color: '#855022' });
     if (f.status.paralyzeTurns > 0) pills.push({ label: '麻痹', color: '#168eb5' });
     if (f.status.netTurns > 0) pills.push({ label: `网缚·${f.status.netTurns}回合`, color: '#855022' });
     if (f.status.drunkTurns > 0) pills.push({ label: '醉酒', color: '#42a5f5' });
