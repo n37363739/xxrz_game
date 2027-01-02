@@ -87,6 +87,29 @@ try {
       }
     }
 
+    // An existing Prayer shield blocks Waterfall without erasing an earlier stun.
+    for (const side of ['left', 'right']) {
+      for (const stunned of [false, true]) {
+        Math.random = () => 0;
+        const make = team => ({
+          ...buildEnemyFighter(world.getLasNochesEnemy(1), team),
+          hp: 5000, maxHp: 5000, chakra: 100, infiniteChakra: false, petId: null,
+          speed: team === side ? 8 : 1, skills: team === side ? [] : ['giant_waterfall'],
+        });
+        const duel = new LiveBattleSession([make('left')], [make('right')]);
+        duel.stepTick();
+        duel[side].status.invincibleTurns = 1;
+        duel[side].status.stunTurns = Number(stunned);
+        const events = duel.stepTick();
+        assert.equal(duel[side].hp, 5000);
+        assert.equal(duel[side].chakra, 100);
+        assert.equal(events.filter(e => e.vfx === 'water').length, 1);
+        assert.ok(events.some(e => e.interceptedFrom && e.skillId === 'prayer'));
+        assert.equal(events.some(e => e.actorSide === side && e.type === 'damage'), !stunned);
+        assert.equal(events.some(e => e.floatingText.includes('眩晕跳过')), stunned);
+      }
+    }
+
     // Follow-up casts must not announce damage before hit/defense resolution.
     for (const side of ['left', 'right']) {
       const other = side === 'left' ? 'right' : 'left';

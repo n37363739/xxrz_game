@@ -993,22 +993,35 @@ export class LiveBattleSession {
         });
       } else if (intr.id === 'giant_waterfall') {
         const res = rollAttackDamage(defender, actor, intr.damageMult ?? 1.35, { isFiveElement: true });
-        if (res.hit) {
-          actor.status.stunTurns = Math.max(actor.status.stunTurns, 1);
+        this.pushEvent({
+          actorSide: defender.side,
+          targetSide: actor.side,
+          type: 'skill_banner',
+          skillId: intr.id,
+          skillName: intr.name,
+          floatingText: '大瀑布之术',
+          floatingColor: '#29b6f6',
+          logText: `🌊 【${defender.name}】向【${actor.name}】施放【大瀑布之术】！`,
+        });
+        if (!res.hit) {
           this.pushEvent({
             actorSide: defender.side,
             targetSide: actor.side,
-            type: 'skill_banner',
-            skillId: intr.id,
-            skillName: intr.name,
+            type: 'dodge',
             vfx: 'water',
-            value: res.dmg,
-            floatingText: `大瀑布冲晕 -${res.dmg}!`,
-            floatingColor: '#29b6f6',
-            logText: `🌊 【${defender.name}】掀起【大瀑布之术】冲断了【${actor.name}】的攻势并造成眩晕！`,
+            floatingText: '闪避 MISS!',
+            floatingColor: '#80cbc4',
+            logText: `💨 【${actor.name}】闪避了【大瀑布之术】！`,
           });
+        } else {
           this.applyDamageWithReactions(defender, actor, res.dmg, intr.name, 'water', {
             isCrit: res.isCrit,
+            isBlocked: res.isBlocked,
+            // Complete defenses cancel the stun. Partial mitigation still allows it.
+            onConnect: () => {
+              actor.status.stunTurns = Math.max(actor.status.stunTurns, 1);
+              return undefined;
+            },
           });
           if (pairEnded()) return;
         }

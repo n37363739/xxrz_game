@@ -517,6 +517,45 @@ try {
     }
   }
   console.log('Static Field contact, movement, HP floor and insufficient chakra passed on both sides');
+
+  // The waterfall interrupts only a connected strike. Its cast is not a second hit.
+  for (const side of ['left', 'right']) {
+    const caster = side === 'left' ? 'right' : 'left';
+    for (const mode of ['substitution', 'prayer', 'miss', 'hit', 'mud_wall']) {
+      const rolls = [0, mode === 'miss' ? .999 : 0, 0, .99, .99, 0];
+      Math.random = () => rolls.shift() ?? 0;
+      const defense = ['substitution', 'prayer', 'mud_wall'].includes(mode) ? [mode] : [];
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 1000, maxHp: 1000, chakra: 100, maxChakra: 100, infiniteChakra: false,
+        minAtk: 100, maxAtk: 100, def: 0, hit: 0, dodge: 0, petId: null,
+        speed: team === side ? 8 : 1, skills: team === side ? defense : ['giant_waterfall'],
+      });
+      let labels;
+      const ctx = new Proxy({ fillText(t) { labels.push(t); } },
+        { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'waterfall', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      const damage = mode === 'hit' ? 135 : mode === 'mud_wall' ? 47 : 0;
+      for (let frame = 1; frame <= 45; frame++) {
+        labels = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, mode, frame].join('/');
+        assert.equal(hud[side].hp, 1000 - damage, where);
+        assert.equal(labels.includes('眩晕跳过!'), damage > 0, where);
+        assert.equal(hud[caster].chakra, 60, where);
+        assert.equal(labels.some(t => t.includes('大瀑布')), true, where);
+        assert.equal(labels.some(t => t.includes('MISS')), mode === 'miss', where);
+        if (frame === 38) {
+          assert.deepEqual(labels.filter(t => /-\d/.test(t) && !t.includes('反震')), damage ? ['-' + damage] : [], where);
+        }
+        if (frame === 45 && !damage) assert.ok(hud[caster].hp < 1000, where);
+      }
+    }
+  }
+  console.log('Waterfall interruption, miss, interception and mitigation passed on both sides');
   // Quickstep accelerates the gauge at the last contact, without guaranteeing priority.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';
