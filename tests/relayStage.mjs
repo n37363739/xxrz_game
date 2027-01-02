@@ -518,6 +518,59 @@ try {
   }
   console.log('Static Field contact, movement, HP floor and insufficient chakra passed on both sides');
 
+  // Opening flashes spend chakra at launch and land sequentially in speed order.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['both', 'cap', 'floor', 'no cast']) {
+      Math.random = () => 0;
+      const hp = mode === 'floor' ? 1 : mode === 'cap' ? 5000 : 1000;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: team === side ? 1000 : hp, maxHp: 5000, minAtk: 100, maxAtk: 100,
+        chakra: mode === 'no cast' ? 34 : 100, maxChakra: 100, infiniteChakra: false,
+        speed: team === side ? 8 : 1, petId: null,
+        skills: team === side || mode === 'both' ? ['flying_thunder_god'] : [],
+      });
+      let labels, streak;
+      const ctx = new Proxy({
+        fillText(t) { labels.push(t); },
+        moveTo(x) { if (this.strokeStyle === '#ffed91') streak = x; },
+      }, { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'flash', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 37; frame++) {
+        labels = [];
+        streak = undefined;
+        globalThis.stageHooks.hits = [];
+        nextFrame(frame * 1000 / 60);
+        if (frame < 19) continue;
+        const where = [side, mode, frame].join('/');
+        const cast = mode !== 'no cast';
+        const loss = !cast || mode === 'floor' ? 0 : mode === 'cap' ? 350 : 200;
+        assert.equal(hud[side].chakra, cast ? 65 : 34, where);
+        assert.equal(hud[side].atb, cast ? 25 : 0, where);
+        if (mode === 'both') {
+          assert.equal(hud[target].chakra, frame < 25 ? 100 : 65, where);
+          assert.equal(hud[target].atb, frame < 25 ? 0 : 25, where);
+        }
+        const strikes = Number(loss > 0 && frame >= 25) + Number(mode === 'both' && frame >= 31);
+        assert.equal(labels.filter(t => t === `飞雷神闪击 -${loss}!`).length, strikes, where);
+        assert.equal(hud[target].hp, hp - (frame >= 25 ? loss : 0), where);
+        assert.equal(hud[side].hp, mode === 'both' && frame >= 31 ? 800 : 1000, where);
+        assert.equal(globalThis.stageHooks.hits.includes(target), loss > 0 && frame >= 25 && frame < 37, where);
+        assert.equal(labels.includes('飞雷神闪击 -0!'), false, where);
+        assert.equal(labels.includes('飞雷神 · 生命未减少'), mode === 'floor' && frame >= 25, where);
+        const from = side === 'left' ? 215 : 645;
+        const reverse = mode === 'both' && frame >= 25;
+        const t = (frame - (reverse ? 25 : 19)) / 6;
+        const start = reverse ? 860 - from : from;
+        assert.equal(streak, cast && t < 1 ? start + (860 - 2 * start) * t : undefined, where);
+      }
+    }
+  }
+  console.log('Flash opening order, flight, cap, HP floor and failed cast passed on both sides');
+
   // The waterfall interrupts only a connected strike. Its cast is not a second hit.
   for (const side of ['left', 'right']) {
     const caster = side === 'left' ? 'right' : 'left';

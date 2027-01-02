@@ -359,7 +359,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       if (effect && (!missed || projectile || effect === 'boltThrust' || effect === 'thunderfall')) {
         // A counter or follow-up starts at the preceding contact, from the
         // attacker's actual position at that point in the dash.
-        const launch = projectile && (contact || missed) ? (delays[index - 1] ?? 0) : 0;
+        const launch = projectile && (contact || missed || effect === 'flashStrike') ? (delays[index - 1] ?? 0) : 0;
         const dash = anim[`${sourceSide}Dash`];
         const offset = launch ? dashOffset(dash + launch) : 0;
         anim.vfxs.push({
@@ -376,7 +376,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           // Only travelling attacks need a head start before their contact frame.
           age: projectile ? -launch : -delay,
           flightFrames: ev.skillId === 'prayer' && !projectile ? 0
-            : launch ? delay - launch : 13,
+            : launch || effect === 'flashStrike' ? delay - launch : 13,
         });
       }
 
@@ -717,6 +717,25 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           } else if (vfx.type === 'slash' || vfx.type === 'taijutsu') {
             const tint = vfx.blocked ? '#74dfff' : vfx.critical ? '#ff992e' : '#ffe5ad';
             drawImpact(ctx, vfx.toX, cy, direction, p, tint, vfx.critical);
+          } else if (vfx.type === 'flashStrike') {
+            ctx.shadowColor = '#ffaa26';
+            ctx.shadowBlur = 10;
+            if (vfx.age < vfx.flightFrames) {
+              const trail = direction * Math.min(110, Math.abs(cx - vfx.fromX));
+              ctx.strokeStyle = '#ffed91';
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(cx - trail * .5, cy + 8);
+              ctx.lineTo(cx - trail, cy - 5);
+              ctx.stroke();
+              ctx.fillStyle = '#fffbe3';
+              ctx.beginPath();
+              ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              drawImpact(ctx, cx, cy, direction, (vfx.age - vfx.flightFrames) / 5, '#ffd54f', false);
+            }
           } else if (vfx.type === 'steam') {
             // Steam rises around the moving caster, without a projectile impact.
             const x = vfx.targetSide === 'left' ? leftX : rightX;

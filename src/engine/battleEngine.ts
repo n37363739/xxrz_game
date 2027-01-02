@@ -86,6 +86,7 @@ export type BattleVfxType =
   | 'poisonDart'
   | 'net'
   | 'steam'
+  | 'flashStrike'
   | 'illusion'
   | 'heal'
   | 'seal'
@@ -860,20 +861,33 @@ export class LiveBattleSession {
           });
         } else if (sk.id === 'flying_thunder_god') {
           const cut = Math.min(Math.round(actor.maxAtk * 3.5), Math.round(foe.hp * 0.2));
+          const beforeAtb = actor.atb;
           actor.atb = Math.min(100, actor.atb + 25);
+          const gain = Number((actor.atb - beforeAtb).toFixed(2));
           this.pushEvent({
             actorSide: actor.side,
-            targetSide: foe.side,
+            targetSide: actor.side,
             type: 'skill_banner',
             skillId: sk.id,
             skillName: sk.name,
-            vfx: 'thunder',
-            value: cut,
-            floatingText: `飞雷神闪击 -${cut}!`,
+            floatingText: gain > 0 ? `飞雷神 行动条 +${gain}` : '飞雷神 行动条已满',
             floatingColor: '#ffd54f',
-            logText: `⚡ 金色闪光！【${actor.name}】开场触发【飞雷神之术】瞬斩【${foe.name}】20%体力（${cut}点）！`,
+            logText: `【${actor.name}】开场发动【飞雷神之术】，行动条达到 ${Number(actor.atb.toFixed(2))} 点。`,
           });
-          foe.hp = Math.max(1, foe.hp - cut);
+          const beforeHp = foe.hp;
+          foe.hp = Math.max(1, beforeHp - cut);
+          const loss = beforeHp - foe.hp;
+          this.pushEvent({
+            actorSide: actor.side,
+            targetSide: foe.side,
+            type: loss ? 'damage' : 'status',
+            skillId: sk.id,
+            vfx: 'flashStrike',
+            value: loss,
+            floatingText: loss ? `飞雷神闪击 -${loss}!` : '飞雷神 · 生命未减少',
+            floatingColor: '#ffd54f',
+            logText: `【飞雷神之术】闪击【${foe.name}】，${loss ? `造成 ${loss} 点伤害` : '生命未减少'}。`,
+          });
         }
       }
     }

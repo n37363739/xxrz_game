@@ -38,7 +38,7 @@ export function isMeleeEffect(vfx?: string) {
 }
 
 export function isProjectileEffect(vfx?: string) {
-  return vfx === 'fire' || vfx === 'wind' || vfx === 'thrownBomb'
+  return vfx === 'flashStrike' || vfx === 'fire' || vfx === 'wind' || vfx === 'thrownBomb'
     || vfx === 'soulBind' || vfx === 'poisonDart';
 }
 
@@ -47,7 +47,9 @@ export function isProjectileEffect(vfx?: string) {
 export function contactFrames(events: readonly { type: string; vfx?: string; interceptedFrom?: string }[]) {
   let frame = 0;
   return events.map(({ type, vfx, interceptedFrom }) => {
-    if (type === 'damage' || type === 'dodge' || interceptedFrom) {
+    // Both opening strikes fit before the next tick, including zero-loss casts.
+    if (vfx === 'flashStrike') frame = Math.min(16, frame + 6);
+    else if (type === 'damage' || type === 'dodge' || interceptedFrom) {
       const projectile = isProjectileEffect(vfx);
       const travel = isMeleeEffect(vfx) ? 7
         : projectile ? 13 : 0;

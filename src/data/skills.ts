@@ -245,7 +245,7 @@ export const SKILLS: SkillDef[] = [
     procChance: 45,
     chakraCost: 35,
     cooldown: 99,
-    desc: '开场时空闪击！若成功触发直接削减敌方 20% 当前生命值（对高血BOSS上限为自身攻击3.5倍）并抢得先手。',
+    desc: '开场触发时行动条增加 25 点（上限 100），削减敌方当前生命的 20%，伤害上限为自身最大攻击的 3.5 倍。',
     effectTag: '百分比削血',
     iconColor: '#38b6ff',
     iconSymbol: '闪',
