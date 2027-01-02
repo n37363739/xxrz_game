@@ -571,6 +571,43 @@ try {
   }
   console.log('Flash opening order, flight, cap, HP floor and failed cast passed on both sides');
 
+  for (const side of ['left', 'right']) {
+    const other = side === 'left' ? 'right' : 'left';
+    Math.random = () => 0;
+    const make = team => ({
+      ...buildEnemyFighter(getLasNochesEnemy(1), team),
+      hp: 1000, maxHp: 1000, minAtk: 100, maxAtk: 100,
+      chakra: 200, maxChakra: 200, infiniteChakra: false, speed: team === side ? 8 : 1, petId: null,
+      skills: ['sunset', 'mist_hide', 'liquor', 'cursed_seal', 'flying_thunder_god'],
+    });
+    const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+    BattleStage({ title: 'openers', bgType: 'forest_arena', initialSpeed: 1,
+      leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+    canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+    for (let frame = 1; frame <= 37; frame++) {
+      nextFrame(frame * 1000 / 60);
+      if (frame < 19) continue;
+      for (const team of [side, other]) {
+        const active = team === side || frame >= 25;
+        const incoming = team === other || frame >= 25;
+        const f = hud[team];
+        const where = [side, team, frame].join('/');
+        assert.equal(f.chakra, active ? 64 : 200, where);
+        assert.equal(f.hp, frame >= (team === side ? 31 : 25) ? 800 : 1000, where);
+        assert.equal(f.status.sunset, active, where);
+        assert.equal(f.status.mistTurns, active ? 5 : 0, where);
+        assert.equal(f.status.cursedSeal, active, where);
+        assert.equal(f.status.drunkTurns, incoming ? 4 : 0, where);
+        const pills = globalThis.stageHooks.badges(f).map(p => p.label);
+        for (const label of ['日落双倍', '雾隐+闪', '天之咒印']) {
+          assert.equal(pills.includes(label), active, where + label);
+        }
+        assert.equal(pills.includes('醉酒'), incoming, where);
+      }
+    }
+  }
+  console.log('Opening status badges follow each cast before flash damage on both sides');
+
   // The waterfall interrupts only a connected strike. Its cast is not a second hit.
   for (const side of ['left', 'right']) {
     const caster = side === 'left' ? 'right' : 'left';

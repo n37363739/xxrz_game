@@ -192,7 +192,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const before = anim.visible;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
-        if (event.weakDefTurns !== undefined || event.mudTurns !== undefined
+        if (event.openingStatus || event.weakDefTurns !== undefined || event.mudTurns !== undefined
           || event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
           || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined
@@ -200,7 +200,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           // Show the status at contact, even when a follow-up changes it later.
           const side = event.targetSide;
           const fighter = anim.visible[side];
-          const status = { ...fighter.status };
+          const status = { ...fighter.status, ...event.openingStatus };
           if (event.bloodboilTurns !== undefined) status.bloodboilTurns = event.bloodboilTurns;
           if (event.netTurns !== undefined) status.netTurns = event.netTurns;
           if (event.drunkTurns !== undefined) status.drunkTurns = event.drunkTurns;

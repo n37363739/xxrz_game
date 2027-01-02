@@ -114,6 +114,7 @@ export interface BattleEvent {
   bloodboilTurns?: number;
   blindTurns?: number;
   mirageTurns?: number;
+  openingStatus?: Partial<Pick<FighterStatus, 'sunset' | 'mistTurns' | 'cursedSeal'>>;
   weakDefTurns?: number;
   mudTurns?: number;
   paralyzeTurns?: number;
@@ -813,6 +814,7 @@ export class LiveBattleSession {
             actorSide: actor.side,
             targetSide: actor.side,
             type: 'skill_banner',
+            openingStatus: { sunset: actor.status.sunset },
             skillId: sk.id,
             skillName: sk.name,
             vfx: 'fire',
@@ -826,6 +828,7 @@ export class LiveBattleSession {
             actorSide: actor.side,
             targetSide: foe.side,
             type: 'skill_banner',
+            drunkTurns: foe.status.drunkTurns,
             skillId: sk.id,
             skillName: sk.name,
             vfx: 'water',
@@ -839,6 +842,7 @@ export class LiveBattleSession {
             actorSide: actor.side,
             targetSide: actor.side,
             type: 'skill_banner',
+            openingStatus: { mistTurns: actor.status.mistTurns },
             skillId: sk.id,
             skillName: sk.name,
             vfx: 'water',
@@ -852,6 +856,7 @@ export class LiveBattleSession {
             actorSide: actor.side,
             targetSide: actor.side,
             type: 'skill_banner',
+            openingStatus: { cursedSeal: actor.status.cursedSeal },
             skillId: sk.id,
             skillName: sk.name,
             vfx: 'seal',
