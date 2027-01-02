@@ -601,6 +601,50 @@ try {
     }
   }
   console.log('Mud slow, independent dodge, paralysis and cleanse passed on both sides');
+
+  // Lotus reduces the user's defense at contact, before the optional wind follow-up.
+  for (const side of ['left', 'right']) {
+    const target = side === 'left' ? 'right' : 'left';
+    for (const mode of ['combo', 'hit', 'miss', 'prayer']) {
+      const rolls = [0, mode === 'miss' ? .999 : 0, 0, .99, .99, 0, 0, 0, .99, .99];
+      Math.random = () => rolls.shift() ?? .99;
+      const make = team => ({
+        ...buildEnemyFighter(getLasNochesEnemy(1), team),
+        hp: 5000, maxHp: 5000, minAtk: 100, maxAtk: 100, def: 500, defBreak: 0,
+        hit: 0, dodge: 0, chakra: 100, petId: null, speed: team === side ? 8 : 7,
+        skills: team === side ? (mode === 'combo' ? ['lotus', 'gale_palm'] : ['lotus'])
+          : mode === 'prayer' ? ['prayer'] : [],
+      });
+      let labels, noticeX;
+      const ctx = new Proxy({ fillText(t, x) {
+        labels.push(t);
+        if (t.includes('自身防御降低')) noticeX = x;
+      } },
+        { get: (obj, key) => obj[key] ?? (() => ({ addColorStop() {} })) });
+      BattleStage({ title: 'lotus defense', bgType: 'forest_arena', initialSpeed: 1,
+        leftTeam: [make('left')], rightTeam: [make('right')], onComplete: () => assert.fail('early finish') });
+      canvasRef.current = { width: 860, height: 320, getContext: () => ctx };
+      for (let frame = 1; frame <= 83; frame++) {
+        if (frame === 55) rolls.splice(0, rolls.length, 0, 0, .99, .99);
+        labels = [];
+        noticeX = undefined;
+        nextFrame(frame * 1000 / 60);
+        if (frame < 38) continue;
+        const where = [side, mode, frame].join('/');
+        const active = mode !== 'miss' && frame >= 45 && frame < 82;
+        const weakened = team => globalThis.stageHooks.badges(hud[team]).some(p => p.label === '防御降低20%');
+        assert.equal(hud[side].status.weakDefTurns > 0, active, where);
+        assert.equal(weakened(side), active, where);
+        assert.equal(weakened(target), false, where);
+        if (frame <= 51) assert.equal(labels.includes('莲华 · 自身防御降低20%'), active, where);
+        if (active && frame <= 55) {
+          assert.ok(Math.abs(noticeX - globalThis.stageHooks[side + 'X']) <= 22.01, where);
+        }
+        if (frame === 63) assert.equal(hud[side].hp, active ? 4920 : 4925, where);
+      }
+    }
+  }
+  console.log('Lotus defense timing, follow-up, miss, shield and expiry passed on both sides');
   // Quickstep accelerates the gauge at the last contact, without guaranteeing priority.
   for (const side of ['left', 'right']) {
     const target = side === 'left' ? 'right' : 'left';

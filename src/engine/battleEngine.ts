@@ -113,6 +113,7 @@ export interface BattleEvent {
   bloodboilTurns?: number;
   blindTurns?: number;
   mirageTurns?: number;
+  weakDefTurns?: number;
   mudTurns?: number;
   paralyzeTurns?: number;
   poisonTurns?: number;
@@ -1274,6 +1275,16 @@ export class LiveBattleSession {
             });
           } else if (chosenActive.id === 'lotus') {
             actor.status.weakDefTurns = 2;
+            this.pushEvent({
+              actorSide: actor.side,
+              targetSide: actor.side,
+              type: 'status',
+              skillId: chosenActive.id,
+              weakDefTurns: actor.status.weakDefTurns,
+              floatingText: '莲华 · 自身防御降低20%',
+              floatingColor: '#ffbc82',
+              logText: `【${actor.name}】施展莲华后自身防御降低20%，持续至下次行动结束。`,
+            });
           } else if (chosenActive.id === 'great_strength' && dealt > 0) {
             const before = defender.atb;
             defender.atb = Math.max(0, before - 25);

@@ -21,7 +21,7 @@ interface EffectTarget {
 
 interface FloatingPopup extends EffectTarget {
   freezeNotice: boolean;
-  recoveryDashStart?: number;
+  popupDashStart?: number;
   id: number;
   x: number;
   y: number;
@@ -192,7 +192,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const before = anim.visible;
       // A later combo hit must not suppress the reaction to an earlier one.
       for (const event of events) {
-        if (event.mudTurns !== undefined || event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
+        if (event.weakDefTurns !== undefined || event.mudTurns !== undefined
+          || event.frozenTurns !== undefined || event.paralyzeTurns !== undefined || event.poisonTurns !== undefined
           || event.fiveSealTurns !== undefined || event.reaperSealTurns !== undefined || event.eightGates !== undefined
           || event.doubleChakraTurns !== undefined || event.blindTurns !== undefined || event.mirageTurns !== undefined
           || event.drunkTurns !== undefined || event.netTurns !== undefined || event.bloodboilTurns !== undefined) {
@@ -213,6 +214,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           if (event.frozenTurns !== undefined) status.frozenTurns = event.frozenTurns;
           if (event.doubleChakraTurns !== undefined) status.doubleChakraTurns = event.doubleChakraTurns;
           if (event.eightGates !== undefined) status.eightGates = event.eightGates;
+          if (event.weakDefTurns !== undefined) status.weakDefTurns = event.weakDefTurns;
           if (event.mudTurns !== undefined) status.mudTurns = event.mudTurns;
           if (event.paralyzeTurns !== undefined) status.paralyzeTurns = event.paralyzeTurns;
           if (event.poisonTurns !== undefined) status.poisonTurns = event.poisonTurns;
@@ -381,7 +383,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       anim.popups.push({
         freezeNotice: !!ev.frozenTurns,
         // Bind to this dash only, so old numbers never follow a later attack.
-        recoveryDashStart: recovery && anim[`${targetSide}Dash`] === 0 ? anim.clock.frame : undefined,
+        popupDashStart: (recovery || ev.skillId === 'lotus' && ev.type === 'status') && anim[`${targetSide}Dash`] === 0 ? anim.clock.frame : undefined,
         id: anim.nextId++,
         targetSide, targetIndex,
         x: targetX + ((anim.nextId % 3) - 1) * 22,
@@ -403,7 +405,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }, {
           ...common, id: anim.nextId++, targetSide: sourceSide,
           targetIndex: sourceSide === 'left' ? pair.leftIdx : pair.rightIdx,
-          recoveryDashStart: anim[`${sourceSide}Dash`] === 0 ? anim.clock.frame : undefined,
+          popupDashStart: anim[`${sourceSide}Dash`] === 0 ? anim.clock.frame : undefined,
           x: actorX, y: 84, color: '#74f5dc',
           text: gain ? `+${gain}查克拉` : '查克拉未增加',
         });
@@ -1050,8 +1052,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           ctx.font = `bold ${size}px "Noto Sans SC", system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const shift = pop.recoveryDashStart === undefined ? 0
-            : dashOffset(anim.clock.frame - pop.recoveryDashStart);
+          const shift = pop.popupDashStart === undefined ? 0
+            : dashOffset(anim.clock.frame - pop.popupDashStart);
           const anchor = pop.x + (pop.targetSide === 'left' ? shift : -shift);
           const width = ctx.measureText(pop.text).width ?? pop.text.length * size;
           const box = placePopup(used, anchor, pop.y, width, size, w);
@@ -1083,6 +1085,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (f.status.mistTurns > 0) pills.push({ label: '雾隐+闪', color: '#26a69a' });
     if (f.status.invincibleTurns > 0) pills.push({ label: '祈祷无敌', color: '#fbc02d' });
     if (f.status.frozenTurns > 0) pills.push({ label: '冰封', color: '#29b6f6' });
+    if (f.status.weakDefTurns > 0) pills.push({ label: '防御降低20%', color: '#a14623' });
     if (f.status.mudTurns > 0) pills.push({ label: '泥沼减速', color: '#855022' });
     if (f.status.paralyzeTurns > 0) pills.push({ label: '麻痹', color: '#168eb5' });
     if (f.status.netTurns > 0) pills.push({ label: `网缚·${f.status.netTurns}回合`, color: '#855022' });
